@@ -36,6 +36,7 @@ Loading state + audit remediation shipped. Run `/ce:compound`.
 - [x] Commit UX round 2 changes
 - [x] Deploy performance fix to production (shipped with the loading-state deploy)
 - [x] Branded pre-hydration loading state for cold-link first paint (deployed)
+- [x] Speed fix, Expansion ranking, list notes, labels, corrected notes: live 2026-12-03 (`d3db1eb`)
 - [ ] `/ce:compound`
 
 ### Un-pinned defect — tests are waiting, fix is not written

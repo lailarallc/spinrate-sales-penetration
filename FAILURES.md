@@ -2,6 +2,18 @@
 
 *What didn't work and why, so we don't repeat it.*
 
+### 2026-12-03: A false sentence about the data went live
+- **What happened:** The new Expansion note said no item gained stores from 2023 to 2025. In fact all 50 gained reach from Q1 to Q2 2023, and there were 8 small gains in 2025.
+- **Root cause:** The sentence was published without testing it against every quarter. The Migration tab already carried a similar false note (store changes end 2024-11-10).
+- **Fix:** Checked every quarter, rewrote both notes, redeployed with approval (`49248c9`, `d3db1eb`).
+- **Lesson:** Test every "none", "never" or "ends on" sentence against all periods before it ships. Then search the other tabs for the same claim.
+
+### 2026-12-03: Speeds were about three times too high on the default page
+- **What happened:** The default view read a three-year total and divided it by one year of days. Olive oil showed 45.6 units per store per week; the right figure is 17.1.
+- **Root cause:** The fast path ignored the period, and a test asserted that the fast path was used.
+- **Fix:** Every view queries its own period, and a guard fails when the units and the days do not match. Putting the old bug back fails 87 tests.
+- **Lesson:** Test that a rate's top and bottom cover the same dates. Do not only test which query ran.
+
 ### 2026-07-02 — Concurrent-session git race recurred despite an existing documented lesson
 - **What happened:** Mid-edit on `app/constants.py` (fixing the categorical product-line palette), a second Claude Code session was independently committing to the same file. My in-progress edit got swept into the other session's commit (`c021056`) because there's one shared git index per working directory, not one per session — the exact failure mode already documented in this file's `DECISIONS.md` entry from session 12. The other session then explicitly overrode my fix with its own follow-up commit.
 - **Root cause:** Two active Claude Code sessions in the same working directory at the same time, with no coordination mechanism between them.

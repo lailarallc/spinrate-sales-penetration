@@ -1,5 +1,20 @@
 # Handoff — Spinrate Sales Penetration
 
+## 2026-12-03 13:26
+
+**Started from:** A brief listing wrong speeds, unbelievable Expansion dollars, lists that seemed to contradict each other, and missing notices.
+
+**Did:** Fixed speed (three years of units had been divided by one year of days). Replaced Expansion dollars with a speed versus reach ranking, on the page and in client mode. Explained the lists and the quadrant lines on the page. Swapped in standard retailer labels, a synthetic notice and period labels. Removed long dashes from the page and README. Corrected two false notes about store changes (Expansion, Migration). Commits: `b648a53`, `083b964`, `49248c9`, `d3db1eb`.
+
+**State:** Live at `d3db1eb`. 359 tests pass. The live headline numbers and list rows matched the report. All four tabs were checked at 1440 and 375 wide. No canon or database change.
+
+**Next:**
+1. SKU tool, its own repo: read how it computes speed. Its olive oil 17.5 against our 17.1 looks like skipped weeks with no sales record. That was worked backward from its number; its code has not been read.
+2. Decide on the README "~$25M" brand wording (left alone).
+3. Older problems left alone: blank load after a dropped DB connection, cold start, phone filter bar alignment and stacked tabs.
+4. PLAN.md still lists the Migration distribution window as unfixed. It was fixed 2026-07-28 and no xfail markers remain.
+5. `/improve` review is due 2026-12-22. `/ce:compound` is still open.
+
 ## 2026-07-02 23:00 (session 13 cont'd — design-system compliance, item 1 of 5)
 
 **Started from:** Prior wrap point (`faba6db`) — deployed and healthy, only `/ce:compound` outstanding. New 5-part design-system compliance task opened (categorical palette, London-70 corner labels, governance import + drift guard, definitions UI, hero-card spec check).

@@ -2,6 +2,21 @@
 
 *Durable choices with rationale. Updated as decisions are made.*
 
+### 2026-12-03: Units and days must cover the same period
+- **Why:** A three-year total over one year of days made speeds about three times too high.
+- **Scope:** Every speed on the page, in client mode, and any future precomputed total.
+- **Do not:** Bring back an all-time fast path for a dated view, or weaken the guard in `app/calculations.py` or `tests/test_period_integrity.py`.
+
+### 2026-12-03: Expansion ranks by speed versus reach, with no dollar forecast (owner choice)
+- **Why:** The data cannot show whether an item keeps its speed in new stores. Every item gained reach in early 2023 and very few did after.
+- **Scope:** Expansion tab and client mode. Gap = percent of other items outsold per store, minus percent out-reached on ACV.
+- **Do not:** Show projected upside dollars unless the data gains a real test of new-store speed.
+
+### 2026-12-03: Retailers show as standard labels, never real names (owner choice)
+- **Why:** Real retailer names must not sit beside invented dollars.
+- **Scope:** Everything visible on the page. Labels live in `reference/retailer_display_labels.json`; `app/retailer_labels.py` maps them.
+- **Do not:** Print a raw retailer value from the database in a filter, hover, table or note.
+
 ### 2026-07-02 — Product-line categorical palette hand-picks 5 hues, excluding Tokyo/Red entirely
 - **Why:** The design system's `LL_CAT_10` paired categorical palette is documented as "always in order, never skip a slot," which for a 5-series chart would be Chicago-20/70, HK-20/70, Tokyo-20. Tokyo is the rose/berry/red-adjacent family. `PRODUCT_LINE_COLORS` (`app/constants.py`) instead uses Chicago-20/70, HK-20/70, SG-20 — substituting Singapore-20 (orange) for Tokyo-20, deliberately avoiding any red-adjacent hue in a chart with no good/bad semantic (5 plain product-line categories). This mirrors the accessibility reasoning already applied to doormath's gap-bar fix, extended here even though this chart isn't a good/bad binary — the working assumption is that avoiding red-family hues in *any* Cinderhaven-suite chart reduces risk of being misread as a severity signal.
 - **Scope:** `PRODUCT_LINE_COLORS` in `app/constants.py`, used by `_assign_product_line_colors()` in `app/views/quadrant.py`. Applies to the Quadrant chart's product-line legend/bubbles specifically.
