@@ -2,7 +2,8 @@
 
 Lists items that sell fast but are in few stores, ranked by how far their
 speed outruns their reach. It shows no dollar projection: the scan data holds
-too few items that gained stores after its early 2023 start-up, so it cannot show whether speed would hold.
+too few items that gained stores after its early 2023 start-up, so it cannot
+show whether speed would hold.
 """
 
 import json

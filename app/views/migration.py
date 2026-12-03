@@ -748,13 +748,11 @@ def layout():
             dcc.Store(id="migration-viz-mode", storage_type="memory", data="arrows"),
             dcc.Store(id="migration-selected-sku", storage_type="memory"),
 
-            # Data-window note: deauthorizations end 2024-11-10, so recent
-            # quarter pairs migrate on velocity alone. Expected, not a defect
-            # (CINDERHAVEN_CANONICAL.md, empty-in-default-period class).
+            # Data-window note: reach still moves in 2025, but only a little
+            # (largest quarter-to-quarter change across all stores: 2.5 points).
             html.P(
-                "Note: distribution events in this dataset end 2024-11-10, so "
-                "quarter pairs after that migrate on speed alone. That is "
-                "the data window, not a lack of movement.",
+                "Note: across all stores, reach changes very little in this data after "
+                "2024, so group changes between 2025 quarters come from speed.",
                 style={"fontFamily": FONT_SANS, "fontSize": "13px",
                        "color": TEXT_SECONDARY, "maxWidth": "660px",
                        "margin": "0 0 8px"},
