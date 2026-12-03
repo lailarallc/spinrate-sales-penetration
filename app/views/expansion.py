@@ -2,7 +2,7 @@
 
 Lists items that sell fast but are in few stores, ranked by how far their
 speed outruns their reach. It shows no dollar projection: the scan data holds
-no item that gained stores, so it cannot show whether speed would hold.
+too few items that gained stores after its early 2023 start-up, so it cannot show whether speed would hold.
 """
 
 import json
@@ -44,9 +44,10 @@ from app.lists import EXPANSION_COMPARES, also_on
 MIN_DOOR_THRESHOLD = 10
 
 NO_DOLLARS_NOTE = (
-    "No dollar total is shown. From 2023 to 2025 no item in this data gained "
-    "stores, so the data cannot show whether an item keeps its speed in new "
-    "stores. The ranking uses only what each item already does."
+    "No dollar total is shown. Every item added stores when the data begins in "
+    "early 2023, and very few did after that, so the data cannot show whether an "
+    "item keeps its speed in new stores. The ranking uses only what each item "
+    "already does."
 )
 
 _EXPANSION_DEFINITIONS = {
