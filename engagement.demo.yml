@@ -21,7 +21,7 @@ demo: true
 
 basis:
   week_convention: "week_ending_saturday"
-  scan_basis: "retail_scan"          # current revenue basis; upside is valued at WHOLESALE
+  scan_basis: "retail_scan"          # what dollars_sold is measured in
 
 inputs:
   scans: "client-data/scans.csv"

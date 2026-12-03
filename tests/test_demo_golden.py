@@ -7,9 +7,7 @@ the lock is on the **engine** plus the rules the UI must never regress:
    the selected quarters.
 2. **No projected dollars.** The Expansion tab ranks; it shows no upside total.
 
-Plus an engine golden on `calculate_expansion_upside` (upside = incremental
-doors × SPPD × days × wholesale price).
-
+Plus engine goldens on speed (units / stores / days) and the speed-vs-reach gap.
 If any assertion fails, STOP: a demo golden moved.
 """
 from __future__ import annotations
@@ -18,7 +16,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from app.calculations import calculate_expansion_upside, calculate_sppd, period_label
+from app.calculations import calculate_speed_reach_gap, calculate_sppd, period_label
 
 ROOT = Path(__file__).resolve().parent.parent
 EXPANSION_SRC = (ROOT / "app" / "views" / "expansion.py").read_text(encoding="utf-8")
@@ -51,22 +49,20 @@ def _fixture():
     doors = {"A": 3, "B": 6, "C": 9}
     scans = [(sku, f"S{s}", 91 * 2) for sku, n in doors.items() for s in range(n)]
     scan_df = pd.DataFrame(scans, columns=["sku", "store_id", "units_sold"])
-    dist = scan_df[["sku", "store_id"]].drop_duplicates()
-    stores = pd.DataFrame([(f"S{s}", "B") for s in range(10)], columns=["store_id", "volume_tier"])
-    products = pd.DataFrame([("A", "AS", 10.0), ("B", "AS", 10.0), ("C", "AS", 10.0)],
-                            columns=["sku", "product_line", "wholesale_price"])
-    bench = pd.DataFrame([("AS",)], columns=["product_line"])
-    return scan_df, dist, stores, products, bench
+    return scan_df
 
 
-def test_expansion_upside_engine_is_pinned():
-    scan_df, dist, stores, products, bench = _fixture()
-    sppd = calculate_sppd(scan_df, 91.0)
+def test_speed_engine_is_pinned():
+    sppd = calculate_sppd(_fixture(), 91.0)
     assert set(sppd["sppd"]) == {2.0}          # 182 units / doors / 91 days = 2.0 per door-day
-    up = calculate_expansion_upside(sppd, dist, stores, products, bench, days_in_period=91.0)
-    a = up[up["sku"] == "A"].iloc[0]
-    # (6-3) doors × 2.0 sppd × 91 days × $10 wholesale = $5,460 at median.
-    assert round(a["upside_median_dollars"], 2) == 5460.00
-    assert round(a["upside_leader_dollars"], 2) == 10920.00   # (9-3) × 2 × 91 × 10
-    assert round(up["upside_median_dollars"].sum(), 2) == 5460.00
-    assert round(up["upside_leader_dollars"].sum(), 2) == 16380.00
+
+
+def test_gap_engine_is_pinned():
+    ranked = calculate_speed_reach_gap(pd.DataFrame(
+        {"sku": ["A", "B", "C"], "sppd": [3.0, 2.0, 1.0], "acv_pct": [0.1, 0.2, 0.3]}))
+    assert ranked["gap_points"].tolist() == [100.0, 0.0, -100.0]
+
+
+def test_no_dollar_forecast_code_remains():
+    for path in [*(ROOT / "app").rglob("*.py"), ROOT / "client_mode.py"]:
+        assert "upside" not in path.read_text(encoding="utf-8").lower(), path.name

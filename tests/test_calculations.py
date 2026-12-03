@@ -8,7 +8,6 @@ from app.calculations import (
     calculate_acv_pct,
     calculate_at_risk_score,
     calculate_category_median_sppd,
-    calculate_expansion_upside,
     calculate_global_medians,
     calculate_indexed_sppd,
     calculate_sppd,
@@ -453,86 +452,6 @@ class TestCalculateAtRiskScore:
         empty_idx = pd.DataFrame(columns=["sku", "indexed_sppd"])
         empty_trend = pd.DataFrame(columns=["sku", "trend"])
         result = calculate_at_risk_score(empty_idx, empty_trend)
-        assert result.empty
-
-
-# ── Expansion upside ────────────────────────────────────────────────
-
-
-class TestCalculateExpansionUpside:
-    """Expansion projections at median, 75th percentile, and leader."""
-
-    def test_projections_strictly_increase_for_a_below_median_sku(
-        self, sample_scan_df, sample_dist_df, sample_stores_df,
-        sample_products_df, sample_benchmarks_df,
-    ):
-        """CHP-AS-001 (5 doors, below its product line's median/p75/leader of
-        7.5/8.75/10) must show real, strictly increasing dollar projections
-        -- not just non-decreasing ones. A regression that returned the same
-        (wrong) projection for all three targets would satisfy `<=` but
-        not the exact expected values asserted here.
-        """
-        sppd_df = calculate_sppd(sample_scan_df, 91)
-        result = calculate_expansion_upside(
-            sppd_df, sample_dist_df, sample_stores_df,
-            sample_products_df, sample_benchmarks_df,
-        )
-        row = result[result["sku"] == "CHP-AS-001"].iloc[0]
-
-        # incremental_units = (target_doors - current_doors) * current_sppd * 91
-        # incremental_dollars = incremental_units * wholesale_price ($5.00)
-        assert pytest.approx(row["upside_median_dollars"], abs=0.01) == 125.0
-        assert pytest.approx(row["upside_p75_dollars"], abs=0.01) == 187.5
-        assert pytest.approx(row["upside_leader_dollars"], abs=0.01) == 250.0
-        assert row["upside_median_dollars"] < row["upside_p75_dollars"] < row["upside_leader_dollars"]
-
-    def test_projections_never_decrease(
-        self, sample_scan_df, sample_dist_df, sample_stores_df,
-        sample_products_df, sample_benchmarks_df,
-    ):
-        """Median <= P75 <= Leader holds as a structural invariant across
-        every row, including SKUs already at their category leader (where
-        all three legitimately tie at 0)."""
-        sppd_df = calculate_sppd(sample_scan_df, 91)
-        result = calculate_expansion_upside(
-            sppd_df, sample_dist_df, sample_stores_df,
-            sample_products_df, sample_benchmarks_df,
-        )
-        assert not result.empty
-
-        for _, row in result.iterrows():
-            assert row["upside_median_dollars"] <= row["upside_p75_dollars"]
-            assert row["upside_p75_dollars"] <= row["upside_leader_dollars"]
-
-    def test_full_distribution_zero_upside(
-        self, sample_scan_df, sample_dist_df, sample_stores_df,
-        sample_products_df, sample_benchmarks_df,
-    ):
-        """SKU already at leader doors should have near-zero leader upside.
-
-        CHP-PS-001 is in all 20 stores (the most doors of any SKU in its
-        product line), so leader_doors = current_doors -> upside = 0.
-        """
-        sppd_df = calculate_sppd(sample_scan_df, 91)
-        result = calculate_expansion_upside(
-            sppd_df, sample_dist_df, sample_stores_df,
-            sample_products_df, sample_benchmarks_df,
-        )
-        row = result[result["sku"] == "CHP-PS-001"].iloc[0]
-        # Since it's the only SKU in Pantry Staples, it IS the leader.
-        assert pytest.approx(row["upside_leader_dollars"], abs=0.01) == 0.0
-
-    def test_empty_dist_returns_empty(
-        self, sample_scan_df, sample_stores_df,
-        sample_products_df, sample_benchmarks_df,
-    ):
-        """Empty distribution returns empty result."""
-        sppd_df = calculate_sppd(sample_scan_df, 91)
-        empty_dist = pd.DataFrame(columns=["sku", "store_id"])
-        result = calculate_expansion_upside(
-            sppd_df, empty_dist, sample_stores_df,
-            sample_products_df, sample_benchmarks_df,
-        )
         assert result.empty
 
 

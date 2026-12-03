@@ -1,28 +1,27 @@
 # Spin Rate — Client Data Input Specification
 
-Spin Rate measures **SPPD** (sales per point of distribution) and projects
-**dollarized expansion upside** — what each SKU would add if it reached peer
-distribution levels. It consumes the shared POS contract (`lailara_engagement.pos`):
+Spin Rate ranks items by the gap between **speed** (units per store per week) and
+**reach** (ACV%). It consumes the shared POS contract (`lailara_engagement.pos`):
 weekly **scans**, the **authorization** log, the **store** dimension, plus a
-Spin-Rate-specific **products** file that carries the **wholesale price** upside
-is valued at.
+Spin-Rate-specific **products** file.
 
-The one rule this tool exists to enforce: **upside is valued at wholesale;
-current revenue is retail scan.** Both bases are declared and printed — never
-mixed. Column names are canonical; map your headers in `engagement.yml`.
+It shows **no dollar forecast**: scan data cannot show whether an item keeps its
+speed in new stores. Column names are canonical; map your headers in
+`engagement.yml`.
 
 ## §Scans — weekly POS scan movement (required)
 | Column | Type | Required | Used for |
 |---|---|---|---|
 | `store_id` | identifier (text) | **required** | door counts |
-| `sku` | identifier (text) | **required** | per-SKU SPPD |
+| `sku` | identifier (text) | **required** | per-SKU speed |
 | `week_ending` | date | **required** | window + days-in-period |
-| `units_sold` | number ≥ 0 | **required** | SPPD numerator |
-| `dollars_sold` | number ≥ 0 | **required** | current **retail-scan** revenue (the other basis) |
+| `units_sold` | number ≥ 0 | **required** | speed numerator |
+| `dollars_sold` | number ≥ 0 | **required** | past sales, shown with their period |
 
 ## §Authorizations — the distribution log (required)
 `sku`, `store_id`, `authorized_date` (**required**), `deauthorized_date` (optional).
-Active pairs are the current distribution footprint.
+Pairs live on the as-of date count as reach. An item with no live pair is named in
+the report and not ranked.
 
 ## §Stores — the store dimension (required)
 `store_id` (**unique**), `retailer_id`, `chain_name`, `region`, `state`,
@@ -32,15 +31,13 @@ Active pairs are the current distribution footprint.
 | Column | Type | Required | Used for |
 |---|---|---|---|
 | `sku` | identifier (text) | **required** | join key |
-| `product_line` | string | **required** | peer benchmarks (median / 75th / leader doors) |
-| `wholesale_price` | number ≥ 0 | **required** | values the projected upside (WHOLESALE, not scan) |
+| `product_line` | string | **required** | shown beside each item |
 
 ## Required declarations (`basis:`)
 - **`week_convention`** — validates every `week_ending` weekday (see the shared
   contract).
-- **`scan_basis`** — `retail_scan` | `wholesale`; the basis of **current revenue**
-  (`dollars_sold`). Upside is always wholesale, and both bases are printed side
-  by side. Carried into the provenance footer.
+- **`scan_basis`**: `retail_scan` | `wholesale`; what `dollars_sold` is measured in.
+  Printed beside the sales column and carried into the provenance footer.
 
 Scans grain `(store_id, sku, week_ending)` is validated unique;
 `deauthorized_date >= authorized_date` is validated.
@@ -64,5 +61,4 @@ columns:
   week_ending: "Week Ending"
   units_sold: "Scan Units"
   dollars_sold: "Scan $"
-  wholesale_price: "Case Cost / Units per Case"
 ```

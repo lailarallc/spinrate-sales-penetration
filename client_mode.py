@@ -1,21 +1,18 @@
 """Client-mode CLI for Spin Rate.
 
-Computes SPPD (sales per point of distribution) and dollarized expansion upside
-on a client's own POS data via the shared ``lailara_engagement`` POS-intake
-layer, plus a Spin-Rate-specific products file (wholesale price).
+Ranks a client's items by the gap between how fast they sell and how many
+stores they reach, on the client's own POS data via the shared
+``lailara_engagement`` POS-intake layer plus a small products file.
 
-The P1 this tool exists to not repeat: **upside is valued at wholesale while
-current revenue is retail scan.** Both bases are declared and printed
-structurally — Current $ carries the ``scan_basis`` word (retail scan), the
-upside columns are explicitly labeled wholesale — so a wholesale projection can
-never be read as scan dollars.
+It projects no dollars. Scan data cannot show whether an item keeps its speed in
+stores it is not in, so the report ranks only what the data already shows and
+prints past sales beside each item with the period they cover.
 
-Required inputs: weekly **scans** (units + retail-scan dollars), the
-**authorization** log (active distribution), the **store** dimension, and a
-**products** file (sku, product_line, wholesale_price). A missing required
-column blocks with a branded Data Readiness Report; a clean run writes a
-draft-watermarked, provenance-footed **SPPD & Expansion Upside** deliverable
-(HTML) + the ranked upside table (CSV) to ``client-output/`` only.
+Required inputs: weekly **scans** (units + dollars), the **authorization** log
+(active distribution), the **store** dimension, and a **products** file (sku,
+product_line). A missing required column blocks with a branded Data Readiness
+Report; a clean run writes a draft-watermarked, provenance-footed **Speed vs
+Reach** deliverable (HTML) + the ranked table (CSV) to ``client-output/`` only.
 
 Usage:
     python client_mode.py --config engagement.yml [--out client-output] [--final]
@@ -29,7 +26,14 @@ from pathlib import Path
 
 import pandas as pd
 
-from app.calculations import calculate_expansion_upside, calculate_sppd
+from app.calculations import (
+    DAYS_PER_WEEK,
+    calculate_acv_pct,
+    calculate_speed_reach_gap,
+    calculate_sppd,
+    classify_quadrant,
+)
+from app.constants import QUADRANT_LABELS
 from lailara_engagement import (
     ColumnSpec,
     PreflightSpec,
@@ -52,8 +56,6 @@ def _products_spec() -> PreflightSpec:
     return PreflightSpec(tool=TOOL, version=TOOL_VERSION, columns=[
         ColumnSpec(name="sku", dtype="identifier", required=True, spec_ref="INPUT-SPEC §Products"),
         ColumnSpec(name="product_line", dtype="string", required=True, spec_ref="INPUT-SPEC §Products"),
-        ColumnSpec(name="wholesale_price", dtype="number", required=True, not_negative=True,
-                   spec_ref="INPUT-SPEC §Products"),
     ])
 
 
@@ -71,27 +73,31 @@ def _fmt_dollars(v):
     return "n/a" if v is None else f"${v:,.0f}"
 
 
-def _deliverable_html(config, table, totals, window_label, basis_word,
+def _deliverable_html(config, table, window_label, sales_label,
                       limitations, provenance: Provenance, *, draft: bool) -> str:
     esc = html.escape
     draft_class = " ll-draft" if draft else ""
     rows = "".join(
-        f"<tr><td>{esc(str(r['product_name']))}</td><td>{esc(str(r['sku']))}</td>"
-        f"<td class=num>{int(r['current_doors'])}</td>"
+        f"<tr><td>{esc(str(r['sku']))}</td><td>{esc(str(r['product_line']))}</td>"
+        f"<td class=num>{r['gap_points']:+.0f}</td>"
+        f"<td class=num>{r['speed_pct']:.0f}%</td>"
+        f"<td class=num>{r['reach_pct']:.0f}%</td>"
+        f"<td class=num>{r['speed_per_week']:.1f}</td>"
+        f"<td class=num>{int(r['stores_selling'])}</td>"
         f"<td class=num>{_fmt_dollars(r['current_dollars'])}</td>"
-        f"<td class=num>{_fmt_dollars(r['upside_median_dollars'])}</td>"
-        f"<td class=num>{_fmt_dollars(r['upside_leader_dollars'])}</td></tr>"
+        f"<td>{esc(str(r['group']))}</td></tr>"
         for _, r in table.iterrows()
     )
+    gems = int((table["group"] == QUADRANT_LABELS["hidden_gem"]).sum())
     lim_html = "".join(f"<li>{esc(x)}</li>" for x in limitations)
     return f"""<!doctype html><html lang=en><head><meta charset=utf-8>
 <meta name=viewport content="width=device-width, initial-scale=1">
-<title>SPPD &amp; Expansion Upside: {esc(config.client_name)}</title>
+<title>Speed vs Reach: {esc(config.client_name)}</title>
 <style>{_css(draft)}</style></head>
 <body class="{draft_class.strip()}"><main class=ll-page>
 <header class=ll-header>
   <div class=ll-eyebrow>Lailara LLC · Spin Rate</div>
-  <h1 class=ll-title>SPPD &amp; Expansion Upside</h1>
+  <h1 class=ll-title>Speed vs Reach</h1>
   <div class=ll-client>
     <div><span class=ll-k>Client</span> {esc(config.client_name)}</div>
     <div><span class=ll-k>Engagement</span> {esc(config.engagement_id)}</div>
@@ -100,19 +106,19 @@ def _deliverable_html(config, table, totals, window_label, basis_word,
   </div>
 </header>
 <section class=ll-banner>
-  <div class=ll-score>{_fmt_dollars(totals['median'])} expansion upside at peer-median doors</div>
-  <div>{_fmt_dollars(totals['leader'])} at category-leader doors ·
-       {_fmt_dollars(totals['current'])} current {esc(basis_word)} revenue</div>
-  <div class=ll-basis>Basis: <strong>upside is valued at WHOLESALE price</strong>;
-       current revenue is {esc(basis_word)} dollars; the two are different bases,
-       shown side by side and never mixed.<br>Window: {esc(window_label)}</div>
+  <div class=ll-score>{gems} of {len(table)} items are Hidden Gems: at or above the middle item on speed, below it on reach</div>
+  <div class=ll-basis>No dollar forecast is shown. This data cannot show whether an item
+       keeps its speed in new stores.<br>Window: {esc(window_label)}</div>
 </section>
 <section class=ll-section>
-  <h2 class=ll-h2>Upside by item: current ({esc(basis_word)}) vs projected (wholesale)</h2>
-  <table class=ll-table><thead><tr><th>Item</th><th>SKU</th><th>Doors</th>
-  <th>Current $ ({esc(basis_word)})</th><th>Upside @ median (wholesale)</th>
-  <th>Upside @ leader (wholesale)</th></tr></thead><tbody>{rows}</tbody></table>
-  <p class=ll-note>Full ranked table exported to the accompanying CSV.</p>
+  <h2 class=ll-h2>Items ranked by the gap between speed and reach</h2>
+  <div class=ll-scroll><table class=ll-table><thead><tr><th>SKU</th><th>Product line</th>
+  <th>Gap (points)</th><th>Faster than</th><th>Reaches more than</th>
+  <th>Units / store / week</th><th>Stores selling</th><th>{esc(sales_label)}</th>
+  <th>Group</th></tr></thead><tbody>{rows}</tbody></table></div>
+  <p class=ll-note>Gap = share of other items this one outsells per store, minus the share
+  it out-reaches (ACV%). The groups rank items against each other, not against a healthy line.
+  Full ranked table exported to the accompanying CSV.</p>
 </section>
 <section class=ll-section>
   <h2 class=ll-h2>Data limitations</h2>
@@ -146,6 +152,7 @@ body{{margin:0;background:{P.LL_CANVAS};color:{P.LL_TEXT};font-family:var(--f);l
 .ll-h2{{font-family:var(--s);font-weight:700;color:{P.LL_INK};font-size:22px;
 margin:0 0 12px;padding-bottom:6px;border-bottom:1px solid {P.LL_GRIDLINE}}}
 .ll-note{{font-size:13px;color:{P.LL_TEXT_SEC};margin-top:8px}}
+.ll-scroll{{overflow-x:auto}}
 .ll-table{{width:100%;border-collapse:collapse;font-size:14px}}
 .ll-table th{{text-align:left;background:{P.LL_CHICAGO};color:#fff;padding:8px 12px}}
 .ll-table td{{padding:8px 12px;border-bottom:1px solid {P.LL_GRIDLINE}}}
@@ -169,7 +176,7 @@ def run(config_path: str, out_dir: str, args, *, final: bool = False) -> dict:
     config = load_config(config_path)
     inputs = _resolve_inputs(config, args)
     week_conv_name, _wd = pos.resolve_week_convention(config)
-    scan_basis = pos.resolve_scan_basis(config)          # current revenue basis (retail scan)
+    scan_basis = pos.resolve_scan_basis(config)          # what dollars_sold is measured in
     basis_word = pos.scan_basis_label(scan_basis)
 
     out = Path(out_dir)
@@ -202,8 +209,8 @@ def run(config_path: str, out_dir: str, args, *, final: bool = False) -> dict:
         validation_status=validation_status_label("failed" if blocked else "clean",
                                                    sum(r.n_warnings for r in reports.values())),
         extra={"Week convention": week_conv_name,
-               "Current revenue basis": f"{basis_word} dollars",
-               "Upside basis": "wholesale dollars"},
+               "Sales basis": f"{basis_word} dollars",
+               "Dollar forecast": "none"},
     )
     if blocked:
         written = {}
@@ -224,29 +231,43 @@ def run(config_path: str, out_dir: str, args, *, final: bool = False) -> dict:
     days = n_weeks * 7.0
 
     sppd = calculate_sppd(win[win["units_sold"] > 0], days)
-    dist = auth[["sku", "store_id"]].drop_duplicates()
-    bench = products[["product_line"]].drop_duplicates()
-    upside = calculate_expansion_upside(sppd, dist, stores, products, bench, days_in_period=days)
+    # Reach counts only authorizations live on the as-of date.
+    starts = pd.to_datetime(auth["authorized_date"])
+    ends = (pd.to_datetime(auth["deauthorized_date"]) if "deauthorized_date" in auth
+            else pd.Series(pd.NaT, index=auth.index))
+    live = auth[(starts <= as_of) & (ends.isna() | (ends > as_of))]
+    acv = calculate_acv_pct(live[["sku", "store_id"]].drop_duplicates(), stores)
 
-    # Current retail-scan dollars per SKU (the OTHER basis, kept separate).
+    # Inner join: with no live authorization, reach is unknown, not zero.
+    ranked = sppd.merge(acv[["sku", "acv_pct"]], on="sku")
+    unranked = sorted(set(sppd["sku"]) - set(ranked["sku"]))
+    if ranked.empty:
+        raise SystemExit("no item has both sales and a live authorization; nothing to rank.")
+    table = calculate_speed_reach_gap(ranked)
+    med_speed, med_reach = table["sppd"].median(), table["acv_pct"].median()
+    table["group"] = [classify_quadrant(s, a, med_speed, med_reach)
+                      for s, a in zip(table["sppd"], table["acv_pct"])]
+    table["speed_per_week"] = table["sppd"] * DAYS_PER_WEEK
     cur = win.groupby("sku", as_index=False)["dollars_sold"].sum().rename(
         columns={"dollars_sold": "current_dollars"})
-    table = upside.merge(cur, on="sku", how="left").merge(
-        products[["sku", "product_line"]], on="sku", how="left", suffixes=("", "_p"))
-    table["current_dollars"] = table["current_dollars"].fillna(0.0)
-    table["product_name"] = table["sku"]
-    table = table.sort_values("upside_median_dollars", ascending=False).reset_index(drop=True)
-
-    totals = {
-        "median": round(float(table["upside_median_dollars"].sum()), 2),
-        "leader": round(float(table["upside_leader_dollars"].sum()), 2),
-        "current": round(float(table["current_dollars"].sum()), 2),
-    }
+    table = table.merge(cur, on="sku", how="left").merge(
+        products[["sku", "product_line"]].drop_duplicates("sku"), on="sku", how="left")
+    table["product_line"] = table["product_line"].fillna("not in products file")
+    table = table.rename(columns={"door_count": "stores_selling"}).sort_values(
+        ["gap_points", "current_dollars"], ascending=False).reset_index(drop=True)
     first, last = win["week_ending"].min(), win["week_ending"].max()
     window_label = (f"scan weeks {first.strftime('%b %d, %Y')} to {last.strftime('%b %d, %Y')} "
                     f"({n_weeks} weeks) · as of {as_of.strftime('%b %d, %Y')}")
 
+    period = f"{first.strftime('%b %d, %Y')} to {last.strftime('%b %d, %Y')}"
+    sales_label = f"Sales $ ({basis_word}), {period}"
+    table["period"] = period
+
     limitations = []
+    if unranked:
+        limitations.append(
+            f"Not ranked: {', '.join(unranked)}. These sold in the window but have no live "
+            "authorization on the as-of date, so their reach is unknown.")
     for key, report in reports.items():
         for f in report.findings:
             if f.severity == "warning":
@@ -254,13 +275,13 @@ def run(config_path: str, out_dir: str, args, *, final: bool = False) -> dict:
     if not limitations:
         limitations.append("No warnings: all inputs passed preflight cleanly.")
 
-    csv_path = out / "expansion-upside.csv"
-    table.to_csv(csv_path, index=False)
-    html_path = out / "sppd-expansion-upside.html"
-    html_path.write_text(_deliverable_html(config, table, totals, window_label, basis_word,
+    csv_path = out / "speed-vs-reach.csv"
+    table[["sku", "product_line", "gap_points", "speed_pct", "reach_pct", "speed_per_week",
+           "stores_selling", "acv_pct", "current_dollars", "period", "group"]].to_csv(csv_path, index=False)
+    html_path = out / "speed-vs-reach.html"
+    html_path.write_text(_deliverable_html(config, table, window_label, sales_label,
                                             limitations, provenance, draft=not final), encoding="utf-8")
-    return {"status": "ok", "total_median_upside": totals["median"],
-            "total_leader_upside": totals["leader"], "current_revenue": totals["current"],
+    return {"status": "ok", "items_ranked": len(table), "not_ranked": unranked,
             "report": str(html_path), "exceptions_csv": str(csv_path),
             "n_warnings": sum(r.n_warnings for r in reports.values())}
 
@@ -278,8 +299,8 @@ def main(argv=None) -> int:
         for key, path in result["readiness_reports"].items():
             print(f"  {key}: {path}")
         return 3
-    print(f"expansion upside {_fmt_dollars(result['total_median_upside'])} (median, wholesale) · "
-          f"current {_fmt_dollars(result['current_revenue'])} (retail scan)"
+    print(f"{result['items_ranked']} items ranked by speed vs reach"
+          + (f" · {len(result['not_ranked'])} not ranked" if result["not_ranked"] else "")
           + (f" · {result['n_warnings']} warning(s)" if result["n_warnings"] else ""))
     print(f"report -> {result['report']}\ncsv    -> {result['exceptions_csv']}")
     return 0

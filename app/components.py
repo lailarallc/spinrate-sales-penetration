@@ -143,7 +143,7 @@ def dark_callout_card(title, subtitle=None, rows=None):
 def hero_card(value, label, accent=None):
     """Headline-metric hero card -- serif value, sans label, white card.
 
-    Shared by Expansion (dollar upside per benchmark) and At-Risk (tier
+    Shared by Expansion (ranked gaps) and At-Risk (tier
     counts). `accent`, if given, colors a top border stripe so cards in a
     group can be told apart by severity/category without changing the
     neutral ink-colored value text.

@@ -1,7 +1,7 @@
 name: golden
 
 # Gates the demo golden lock: runs ONLY tests/test_demo_golden.py, which pins
-# the demo engine output (SPPD + expansion-upside). Any engine drift fails here.
+# the demo engine output (speed + speed-vs-reach gap). Any engine drift fails here.
 # This job does NOT run the client-mode suite (that importorskips
 # lailara_engagement, which is not installed in CI).
 
