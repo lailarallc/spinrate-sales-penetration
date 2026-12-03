@@ -589,10 +589,10 @@ class TestColumnHeaderReadability:
         enough to hold their (possibly multi-word) header without relying
         solely on wrapping to avoid a single truncated word."""
         min_width_by_field = {
-            "indexed_sppd": 100,   # "Idx SPPD"
+            "indexed_sppd": 100,   # "Speed idx"
             "trend": 90,            # "Trend"
-            "sppd": 90,             # "SPPD"
-            "current_dollars": 110,  # "Current $"
+            "speed_per_week": 130,   # "Units/store/week"
+            "current_dollars": 160,  # "Sales $, Q1 to Q4 2025"
             "velocity_gap": 110,    # "Gap vs Median"
         }
         for field, min_width in min_width_by_field.items():
@@ -605,7 +605,7 @@ class TestColumnHeaderReadability:
         """Every numeric/abbreviated-header data column carries a
         headerTooltip with the full name, as a fallback if wrapping alone
         isn't enough (e.g. a very narrow viewport)."""
-        tooltip_fields = {"indexed_sppd", "trend", "sppd", "current_dollars", "velocity_gap"}
+        tooltip_fields = {"indexed_sppd", "trend", "speed_per_week", "current_dollars", "velocity_gap"}
         for field in tooltip_fields:
             col = next(c for c in _COLUMN_DEFS if c["field"] == field)
             assert col.get("headerTooltip"), f"{field} column is missing a headerTooltip"

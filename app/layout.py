@@ -11,7 +11,7 @@ logger = logging.getLogger(__name__)
 
 from app import lailara_frame
 from app.app import app
-from app.calculations import calculate_acv_pct, calculate_sppd_from_agg, classify_quadrant, days_in_quarter_range
+from app.calculations import calculate_acv_pct, calculate_sppd_from_agg, classify_quadrant, days_in_quarter_range, period_label
 from app.constants import (
     CHICAGO_20,
     FONT_SANS,
@@ -21,6 +21,7 @@ from app.constants import (
     fmt_dollars,
     fmt_number,
     fmt_pct,
+    fmt_speed,
 )
 from app.filters import (
     DEFAULT_FILTER_STATE,
@@ -217,9 +218,12 @@ def _find_migration_protagonist(prev_q_agg, end_q_agg, dist_df, stores_df,
     if prev_q_agg.empty or end_q_agg.empty:
         return None
 
-    days_q = 91
-    sppd_prev = calculate_sppd_from_agg(prev_q_agg, days_q)
-    sppd_end = calculate_sppd_from_agg(end_q_agg, days_q)
+    sppd_prev = calculate_sppd_from_agg(
+        prev_q_agg, days_in_quarter_range(prev_q_label, prev_q_label)
+    )
+    sppd_end = calculate_sppd_from_agg(
+        end_q_agg, days_in_quarter_range(end_q_label, end_q_label)
+    )
     acv_df = calculate_acv_pct(dist_df, stores_df)
 
     if sppd_prev.empty or sppd_end.empty or acv_df.empty:
@@ -270,10 +274,11 @@ def _find_migration_protagonist(prev_q_agg, end_q_agg, dist_df, stores_df,
 # ── Narrative rendering ──────────────────────────────────────────
 
 
-def _render_narrative(protagonists):
+def _render_narrative(protagonists, period=None):
     """Build the narrative HTML from protagonist data."""
     if not protagonists:
         return _fallback_narrative()
+    period = period or period_label()
 
     children = [
         html.H2(
@@ -283,10 +288,10 @@ def _render_narrative(protagonists):
         html.P(
             "Total sales hide whether growth comes from being in more stores "
             "or selling faster in existing ones. Two items can post identical "
-            "revenue — one in 90% of stores barely moving, the other in 25% "
-            "flying off the shelf — yet they need opposite strategies. "
+            "revenue (one in 90% of stores barely moving, the other in 25% "
+            "flying off the shelf) yet they need opposite strategies. "
             "The quadrant below separates distribution reach from selling speed "
-            "to surface which items deserve more shelf space, which need a velocity "
+            "to surface which items deserve more shelf space, which need a speed "
             "fix, and which are quietly fading.",
             className="narrative-body",
         ),
@@ -298,9 +303,9 @@ def _render_narrative(protagonists):
             _protagonist_block(
                 "The star",
                 f"{p['product_name']} sits in {fmt_pct(p['acv_pct'])} of weighted "
-                f"distribution and moves at {p['sppd']:.4f} units per store per day — "
-                f"above the category median on both axes. "
-                f"At {fmt_dollars(p['dollars'])} over the selected period across "
+                f"distribution and moves at {fmt_speed(p['sppd'])} units per store per week, "
+                f"above the middle of all items on both axes. "
+                f"At {fmt_dollars(p['dollars'])} in retail scan sales for {period} across "
                 f"{fmt_number(p['door_count'])} doors, the priority is protecting "
                 f"supply and negotiating for additional facings.",
             )
@@ -311,11 +316,11 @@ def _render_narrative(protagonists):
         children.append(
             _protagonist_block(
                 "The hidden gem",
-                f"{p['product_name']} flies off the shelf wherever it is authorized — "
-                f"{p['sppd']:.4f} units per store per day — but sits in only "
+                f"{p['product_name']} flies off the shelf wherever it is authorized "
+                f"({fmt_speed(p['sppd'])} units per store per week) but sits in only "
                 f"{fmt_pct(p['acv_pct'])} of weighted distribution. "
-                f"The expansion case writes itself: every new door added at "
-                f"current velocity is incremental revenue.",
+                f"It is worth testing in more stores; this data cannot show "
+                f"whether the speed would hold there.",
             )
         )
 
@@ -325,10 +330,10 @@ def _render_narrative(protagonists):
             _protagonist_block(
                 "Wide but dead",
                 f"{p['product_name']} reaches {fmt_pct(p['acv_pct'])} of weighted "
-                f"distribution — broad reach — but moves at only "
-                f"{p['sppd']:.4f} units per store per day, below the category "
-                f"median. The shelf space it occupies could go to a faster mover. "
-                f"The question: fix the velocity or rationalize the distribution.",
+                f"distribution (broad reach) but moves at only "
+                f"{fmt_speed(p['sppd'])} units per store per week, below the middle "
+                f"of all items. The shelf space it occupies could go to a faster mover. "
+                f"The question: fix the speed or rationalize the distribution.",
             )
         )
 
@@ -337,9 +342,9 @@ def _render_narrative(protagonists):
         children.append(
             _protagonist_block(
                 "The question mark",
-                f"{p['product_name']} is below median on both axes — "
-                f"{fmt_pct(p['acv_pct'])} distribution, {p['sppd']:.4f} "
-                f"velocity. It is not earning shelf space on reach or speed. "
+                f"{p['product_name']} is below median on both axes: "
+                f"{fmt_pct(p['acv_pct'])} distribution, {fmt_speed(p['sppd'])} "
+                f"units per store per week. It is not earning shelf space on reach or speed. "
                 f"The options: reposition, find the niche where it works, "
                 f"or cut it.",
             )
@@ -353,10 +358,10 @@ def _render_narrative(protagonists):
                     "The mover",
                     f"{p['product_name']} was classified "
                     f"{p['quadrant_p1']} in {p['q1_label']} "
-                    f"({p['sppd_p1']:.4f} velocity, "
+                    f"({fmt_speed(p['sppd_p1'])} units per store per week, "
                     f"{fmt_pct(p['acv_pct_p1'])} distribution) "
                     f"and shifted to {p['quadrant_p2']} by {p['q2_label']} "
-                    f"({p['sppd_p2']:.4f} velocity, "
+                    f"({fmt_speed(p['sppd_p2'])} units per store per week, "
                     f"{fmt_pct(p['acv_pct_p2'])} distribution). "
                     f"The Migration tab tracks these moves for every SKU "
                     f"in the portfolio.",
@@ -398,7 +403,7 @@ def _fallback_narrative():
                 "Total sales hide whether growth comes from being in more stores "
                 "or selling faster in existing ones. The quadrant chart below "
                 "separates distribution reach from selling speed to surface "
-                "which items deserve more shelf space, which need a velocity fix, "
+                "which items deserve more shelf space, which need a speed fix, "
                 "and which are quietly fading. Select filters above and explore "
                 "the interactive views below.",
                 className="narrative-body",
@@ -408,20 +413,27 @@ def _fallback_narrative():
     )
 
 
+SYNTHETIC_DATA_NOTICE = (
+    "Synthetic data: built on Cinderhaven Provisions, an invented specialty food "
+    "brand, not a client. Every figure on this page is synthetic."
+)
+
+
 def _build_hero():
     """Finding-first hero above the tabs (30-second test)."""
     return html.Div(
         [
+            html.P(SYNTHETIC_DATA_NOTICE, className="synthetic-notice"),
             html.H1(
-                "Which items deserve more shelf space — and which are fading?",
+                "Which items deserve more shelf space, and which are fading?",
                 className="hero-headline",
             ),
             html.P(
                 "Total sales hide whether growth comes from being in more stores "
                 "or selling faster in the stores you already have. Spin Rate splits "
                 "every item's trend into distribution reach and selling speed, so "
-                "shelf-space, velocity-fix, and retire calls stop being guesses. "
-                "Retail scan data, CY2023–2025 · 50 SKUs · 640 stores.",
+                "shelf-space, speed-fix, and retire calls stop being guesses. "
+                "Retail scan data, 2023 to 2025 · 50 SKUs · 640 stores.",
                 className="hero-subhead",
             ),
         ],
@@ -494,7 +506,7 @@ def register_layout():
                 scan_agg, dist_df, stores_df, products_df, filters,
                 prev_q_agg=prev_q_agg, end_q_agg=end_q_agg,
             )
-            return _render_narrative(protagonists)
+            return _render_narrative(protagonists, period_label(filters))
         except Exception:
             logger.exception("Narrative callback failed")
             return _fallback_narrative()

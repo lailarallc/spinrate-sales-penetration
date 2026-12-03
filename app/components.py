@@ -38,7 +38,12 @@ def data_grid(grid_id, column_defs, aria_label=None):
         id=grid_id,
         columnDefs=column_defs,
         rowData=[],
-        defaultColDef={"sortable": True, "filter": True, "resizable": True},
+        defaultColDef={
+            "sortable": True, "filter": True, "resizable": True,
+            # On a phone, size-to-fit shrank columns to 16px. Keep them readable
+            # and let the table scroll sideways instead.
+            "minWidth": 90, "wrapHeaderText": True, "autoHeaderHeight": True,
+        },
         # responsiveSizeToFit re-fits columns to the grid width whenever the
         # data loads or the grid resizes. autoSize measured against the empty
         # initial rowData and collapsed columns to a single character.
@@ -250,7 +255,7 @@ def error_banner(message, retry_id=None):
 def _definition_item(term, description):
     """One bold term + muted description line, for use inside definitions_panel()."""
     return html.P(
-        [html.Strong(term), f" — {description}"],
+        [html.Strong(term), f": {description}"],
         style={
             "margin": "0 0 12px 0",
             "fontFamily": FONT_SANS,
@@ -312,7 +317,7 @@ def definitions_panel(extra_section=None):
             "Sales Velocity",
             "how fast a product sells once it's on the shelf: the depth "
             "of demand where it's stocked. On these charts it's the "
-            "vertical axis, measured by SPPD.",
+            "vertical axis, measured in units per store per week.",
         ),
         _definition_item(
             "ACV% (Tier-Weighted Distribution)",
@@ -324,12 +329,12 @@ def definitions_panel(extra_section=None):
             "broader, more valuable distribution.",
         ),
         _definition_item(
-            "SPPD (Sales Per Point of Distribution, per day)",
-            "how many units sell per carrying store per day: Total Units "
-            "÷ Carrying Stores ÷ Days in Period. It isolates true shelf "
+            "Speed (units per store per week)",
+            "units sold ÷ stores that sold the item ÷ weeks in the period, "
+            "with units and weeks from the same period. It isolates true shelf "
             "performance from how many doors a product is in, so a niche "
             "item in a few stores and a giant in thousands can be "
-            "compared on equal footing. Higher SPPD means it sells faster "
+            "compared on equal footing. Higher speed means it sells faster "
             "wherever it's carried.",
         ),
         html.H3(
@@ -339,32 +344,34 @@ def definitions_panel(extra_section=None):
         ),
         _definition_paragraph(
             "Each SKU is placed by penetration (ACV%, left→right) and "
-            "velocity (SPPD, bottom→top), split at the median of each."
+            "speed (bottom→top). The lines sit at the middle item on each axis, "
+            "so half the items always land on each side. The groups rank items "
+            "against each other, not against a healthy line."
         ),
         _definition_item(
             "Stars",
             "high penetration, high velocity. Widely distributed and "
-            "selling fast. Your proven winners — protect the "
+            "selling fast. Your proven winners: protect the "
             "distribution and keep feeding them.",
         ),
         _definition_item(
             "Hidden Gems",
             "low penetration, high velocity. They sell fast wherever "
-            "they're stocked but aren't in enough doors yet. The biggest "
-            "expansion upside — the priority is getting them onto more "
-            "shelves.",
+            "they're stocked but aren't in enough doors yet. Worth "
+            "testing in more stores first; this data does not show whether "
+            "the speed would hold there.",
         ),
         _definition_item(
             "Wide but Dead",
             "high penetration, low velocity. Everywhere, but not moving. "
-            "You're paying for shelf space that isn't earning it — "
+            "You're paying for shelf space that isn't earning it: "
             "either fix the velocity (pricing, merchandising, promotion) "
             "or rationalize the distribution.",
         ),
         _definition_item(
             "Question Marks",
             "low penetration, low velocity. Neither broadly distributed "
-            "nor selling. Small, unproven bets — find the wedge that "
+            "nor selling. Small, unproven bets: find the wedge that "
             "makes one work, or cut it.",
         ),
     ]
@@ -385,7 +392,7 @@ def definitions_panel(extra_section=None):
     return html.Details(
         [
             html.Summary(
-                "How to read this — definitions",
+                "How to read this: definitions",
                 className="narrative-toggle",
             ),
             html.Div(children, className="narrative-section"),

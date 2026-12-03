@@ -16,7 +16,7 @@ import plotly.graph_objects as go
 logger = logging.getLogger(__name__)
 
 from app.app import app
-from app.calculations import calculate_acv_pct, calculate_sppd_from_agg, classify_quadrant, days_in_quarter_range
+from app.calculations import DAYS_PER_WEEK, calculate_acv_pct, calculate_sppd_from_agg, classify_quadrant, days_in_quarter_range
 from app.charts import CHART_CONFIG, economist_layout
 from app.components import dark_callout_card, definitions_panel
 from app.constants import (
@@ -42,6 +42,7 @@ from app.constants import (
     fmt_dollars,
     fmt_number,
     fmt_pct,
+    fmt_speed,
 )
 from app.filters import QUARTER_OPTIONS
 
@@ -71,14 +72,14 @@ _SANKEY_ORDER = [
 _SANKEY_COLORS = [HK_35, HK_85, TOKYO_70, CHICAGO_70]
 
 
-def _migration_hover(df, sku_col, name_col, quadrant_col, sppd_col, acv_col, dollars_col):
-    """Pre-format hover text for migration chart traces."""
+def _migration_hover(df, sku_col, name_col, quadrant_col, sppd_col, acv_col, dollars_col, quarter):
+    """Pre-format hover text for migration chart traces (speeds already weekly)."""
     return [
         f"<b>{row[name_col]}</b><br>"
         f"SKU: {row[sku_col]}<br>"
-        f"SPPD: {row[sppd_col]:.4f}<br>"
+        f"Units per store per week: {row[sppd_col]:.1f}<br>"
         f"ACV%: {row[acv_col]:.1%}<br>"
-        f"Total $: ${row[dollars_col]:,.0f}<br>"
+        f"Retail sales, {quarter}: ${row[dollars_col]:,.0f}<br>"
         f"Quadrant: {row[quadrant_col]}"
         for _, row in df.iterrows()
     ]
@@ -261,6 +262,13 @@ def _dividing_line_shapes(median_sppd, median_acv):
     ]
 
 
+def _to_weekly(migration_df, median_sppd):
+    """Speeds are stored per day and charted per week."""
+    weekly = migration_df.copy()
+    weekly[["sppd_p1", "sppd_p2"]] *= DAYS_PER_WEEK
+    return weekly, None if median_sppd is None else median_sppd * DAYS_PER_WEEK
+
+
 # ── Arrow overlay figure ────────────────────────────────────────────
 
 
@@ -275,6 +283,7 @@ def build_arrow_overlay(migration_df, q1_label, q2_label,
     if migration_df.empty:
         return _build_no_migration_figure()
 
+    migration_df, median_sppd = _to_weekly(migration_df, median_sppd)
     fig = go.Figure()
 
     if median_sppd is None:
@@ -309,7 +318,7 @@ def build_arrow_overlay(migration_df, q1_label, q2_label,
             opacity=0.4,
             line=dict(width=1, color=HK_70),
         ),
-        hovertext=_migration_hover(migration_df, "sku", "product_name_p1", "quadrant_p1", "sppd_p1", "acv_pct_p1", "total_dollars_p1"),
+        hovertext=_migration_hover(migration_df, "sku", "product_name_p1", "quadrant_p1", "sppd_p1", "acv_pct_p1", "total_dollars_p1", q1_label),
         hoverinfo="text",
         showlegend=True,
     ))
@@ -335,7 +344,7 @@ def build_arrow_overlay(migration_df, q1_label, q2_label,
                 opacity=0.7,
                 line=dict(width=1, color=HK_35),
             ),
-            hovertext=_migration_hover(stayers, "sku", "product_name_p2", "quadrant_p2", "sppd_p2", "acv_pct_p2", "total_dollars_p2"),
+            hovertext=_migration_hover(stayers, "sku", "product_name_p2", "quadrant_p2", "sppd_p2", "acv_pct_p2", "total_dollars_p2", q2_label),
             hoverinfo="text",
             showlegend=True,
         ))
@@ -362,7 +371,7 @@ def build_arrow_overlay(migration_df, q1_label, q2_label,
                 opacity=1.0,
                 line=dict(width=1, color=INK),
             ),
-            hovertext=_migration_hover(favorable, "sku", "product_name_p2", "quadrant_p2", "sppd_p2", "acv_pct_p2", "total_dollars_p2"),
+            hovertext=_migration_hover(favorable, "sku", "product_name_p2", "quadrant_p2", "sppd_p2", "acv_pct_p2", "total_dollars_p2", q2_label),
             hoverinfo="text",
             showlegend=True,
         ))
@@ -389,7 +398,7 @@ def build_arrow_overlay(migration_df, q1_label, q2_label,
                 opacity=1.0,
                 line=dict(width=1, color=INK),
             ),
-            hovertext=_migration_hover(unfavorable, "sku", "product_name_p2", "quadrant_p2", "sppd_p2", "acv_pct_p2", "total_dollars_p2"),
+            hovertext=_migration_hover(unfavorable, "sku", "product_name_p2", "quadrant_p2", "sppd_p2", "acv_pct_p2", "total_dollars_p2", q2_label),
             hoverinfo="text",
             showlegend=True,
         ))
@@ -416,7 +425,7 @@ def build_arrow_overlay(migration_df, q1_label, q2_label,
                 opacity=1.0,
                 line=dict(width=1, color=CHICAGO_20),
             ),
-            hovertext=_migration_hover(lateral, "sku", "product_name_p2", "quadrant_p2", "sppd_p2", "acv_pct_p2", "total_dollars_p2"),
+            hovertext=_migration_hover(lateral, "sku", "product_name_p2", "quadrant_p2", "sppd_p2", "acv_pct_p2", "total_dollars_p2", q2_label),
             hoverinfo="text",
             showlegend=True,
         ))
@@ -462,7 +471,7 @@ def build_arrow_overlay(migration_df, q1_label, q2_label,
             range=[0, max(x_max * 1.1, 0.1)],
         ),
         yaxis=dict(
-            title=dict(text="SPPD (units / store / day)", font=dict(family=FONT_SANS, size=14, color=TEXT_SECONDARY)),
+            title=dict(text="Units per store per week", font=dict(family=FONT_SANS, size=14, color=TEXT_SECONDARY)),
             showgrid=True,
             gridcolor=GRIDLINE,
             gridwidth=1,
@@ -510,6 +519,7 @@ def build_side_by_side(migration_df, q1_label, q2_label,
     if migration_df.empty:
         return _build_no_migration_figure()
 
+    migration_df, median_sppd = _to_weekly(migration_df, median_sppd)
     fig = make_subplots(
         rows=1, cols=2,
         subplot_titles=[q1_label, q2_label],
@@ -542,7 +552,7 @@ def build_side_by_side(migration_df, q1_label, q2_label,
             migration_df["total_dollars_p1"],
         ], axis=-1).tolist(),
         marker=dict(size=10, color=colors_p1.tolist(), opacity=0.8, line=dict(width=1, color=INK)),
-        hovertext=_migration_hover(migration_df, "sku", "product_name_p1", "quadrant_p1", "sppd_p1", "acv_pct_p1", "total_dollars_p1"),
+        hovertext=_migration_hover(migration_df, "sku", "product_name_p1", "quadrant_p1", "sppd_p1", "acv_pct_p1", "total_dollars_p1", q1_label),
         hoverinfo="text",
         showlegend=False,
     ), row=1, col=1)
@@ -572,7 +582,7 @@ def build_side_by_side(migration_df, q1_label, q2_label,
             migration_df["total_dollars_p2"],
         ], axis=-1).tolist(),
         marker=dict(size=10, color=colors_p2.tolist(), opacity=0.8, line=dict(width=1, color=INK)),
-        hovertext=_migration_hover(migration_df, "sku", "product_name_p2", "quadrant_p2", "sppd_p2", "acv_pct_p2", "total_dollars_p2"),
+        hovertext=_migration_hover(migration_df, "sku", "product_name_p2", "quadrant_p2", "sppd_p2", "acv_pct_p2", "total_dollars_p2", q2_label),
         hoverinfo="text",
         showlegend=False,
     ), row=1, col=2)
@@ -624,7 +634,7 @@ def build_side_by_side(migration_df, q1_label, q2_label,
                 range=[0, x_max],
             ),
             f"yaxis{suffix}": dict(
-                title=dict(text="SPPD", font=dict(family=FONT_SANS, size=14, color=TEXT_SECONDARY)),
+                title=dict(text="Units per store per week", font=dict(family=FONT_SANS, size=14, color=TEXT_SECONDARY)),
                 showgrid=True, gridcolor=GRIDLINE, gridwidth=1, showline=False,
                 tickfont=dict(family=FONT_SANS, size=12, color=TEXT_SECONDARY),
                 rangemode="tozero",
@@ -742,8 +752,8 @@ def layout():
             # quarter pairs migrate on velocity alone. Expected, not a defect
             # (CINDERHAVEN_CANONICAL.md, empty-in-default-period class).
             html.P(
-                "Note: distribution events in this dataset end 2024-11-10 — "
-                "quarter pairs after that migrate on velocity alone. That is "
+                "Note: distribution events in this dataset end 2024-11-10, so "
+                "quarter pairs after that migrate on speed alone. That is "
                 "the data window, not a lack of movement.",
                 style={"fontFamily": FONT_SANS, "fontSize": "13px",
                        "color": TEXT_SECONDARY, "maxWidth": "660px",
@@ -1164,7 +1174,7 @@ def register_callbacks():
         # Period 1 metrics.
         if not p1_row.empty:
             r = p1_row.iloc[0]
-            rows.append({"label": f"SPPD ({q1_label})", "value": f"{r['sppd']:.4f}"})
+            rows.append({"label": f"Units/store/week ({q1_label})", "value": fmt_speed(r["sppd"])})
             rows.append({"label": f"ACV% ({q1_label})", "value": fmt_pct(r["acv_pct"])})
             rows.append({"label": f"Dollars ({q1_label})", "value": fmt_dollars(r["total_dollars"])})
             rows.append({"label": f"Quadrant ({q1_label})", "value": r["quadrant"]})
@@ -1174,7 +1184,7 @@ def register_callbacks():
         # Period 2 metrics.
         if not p2_row.empty:
             r = p2_row.iloc[0]
-            rows.append({"label": f"SPPD ({q2_label})", "value": f"{r['sppd']:.4f}"})
+            rows.append({"label": f"Units/store/week ({q2_label})", "value": fmt_speed(r["sppd"])})
             rows.append({"label": f"ACV% ({q2_label})", "value": fmt_pct(r["acv_pct"])})
             rows.append({"label": f"Dollars ({q2_label})", "value": fmt_dollars(r["total_dollars"])})
             rows.append({"label": f"Quadrant ({q2_label})", "value": r["quadrant"]})

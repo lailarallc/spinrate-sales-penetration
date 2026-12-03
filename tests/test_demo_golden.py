@@ -1,16 +1,11 @@
 """Demo golden + P1 regression lock — Spin Rate.
 
 Spin Rate renders its demo from Postgres at runtime (no committed demo JSON), so
-the lock is on the **engine** plus the two 07-31 P1 fixes that the audit flagged
-and that the UI must never regress:
+the lock is on the **engine** plus the rules the UI must never regress:
 
-1. **Window mislabel.** The expansion hero once said "this quarter" / "quarterly
-   upside" while the default window is four quarters. The label is now computed
-   from the selected window (`f"{start_q}–{end_q}"`), and the banned literals are
-   gone. Locked at the source level (the callback needs a DB to run).
-2. **Basis words.** Upside is valued at **wholesale** while Current $ is **retail
-   scan** — both must be labeled so a CFO can't read a wholesale projection as
-   scan dollars. Locked on the column definitions.
+1. **Window label.** Every dollar total names the period it covers, computed from
+   the selected quarters.
+2. **No projected dollars.** The Expansion tab ranks; it shows no upside total.
 
 Plus an engine golden on `calculate_expansion_upside` (upside = incremental
 doors × SPPD × days × wholesale price).
@@ -23,13 +18,13 @@ from pathlib import Path
 
 import pandas as pd
 
-from app.calculations import calculate_expansion_upside, calculate_sppd
+from app.calculations import calculate_expansion_upside, calculate_sppd, period_label
 
 ROOT = Path(__file__).resolve().parent.parent
 EXPANSION_SRC = (ROOT / "app" / "views" / "expansion.py").read_text(encoding="utf-8")
 
 
-# ── P1 #1: window label computed from the selection, no stale literals ───────
+# ── window labels ───────────────────────────────────────────────────────────
 
 def test_no_hardcoded_quarter_window_literals_in_ui():
     lowered = EXPANSION_SRC.lower()
@@ -37,24 +32,17 @@ def test_no_hardcoded_quarter_window_literals_in_ui():
     assert "quarterly upside" not in lowered
 
 
-def test_window_label_is_computed_from_selected_quarters():
-    # the fix: label derives from start/end quarter, not a hardcoded window word.
-    assert 'f"{start_q}–{end_q}"' in EXPANSION_SRC
-    assert "in upside over {window_label}" in EXPANSION_SRC
+def test_period_label_is_computed_from_selected_quarters():
+    assert period_label({}) == "Q1 to Q4 2025"
+    assert period_label({"start_quarter": "Q3 2025", "end_quarter": "Q3 2025"}) == "Q3 2025"
+    assert period_label({"start_quarter": "Q1 2023", "end_quarter": "Q4 2025"}) == "Q1 2023 to Q4 2025"
 
 
-# ── P1 #2: basis words on the columns (retail scan vs wholesale) ─────────────
+# ── no projected dollars on the page ────────────────────────────────────────
 
-def test_current_dollars_labeled_retail_scan():
-    assert "Current $ (retail scan)" in EXPANSION_SRC
-
-
-def test_upside_columns_labeled_wholesale():
-    assert "Upside @ Median (wholesale)" in EXPANSION_SRC
-    assert "Upside @ 75th (wholesale)" in EXPANSION_SRC
-    assert "Upside @ Leader (wholesale)" in EXPANSION_SRC
-    # tooltip ties the wholesale upside to the same period as Current $.
-    assert "valued at wholesale price (same period as Current $)" in EXPANSION_SRC
+def test_expansion_page_projects_no_dollars():
+    assert "upside" not in EXPANSION_SRC.lower()
+    assert "calculate_expansion_upside" not in EXPANSION_SRC
 
 
 # ── engine golden ────────────────────────────────────────────────────────────

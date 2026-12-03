@@ -22,7 +22,8 @@ from app.calculations import (
     calculate_sppd_from_agg,
     days_in_quarter_range,
 )
-from app.filters import DEFAULT_END_QUARTER, DEFAULT_START_QUARTER
+from app.constants import DEFAULT_END_QUARTER, DEFAULT_START_QUARTER
+from app.retailer_labels import real_name
 
 logger = logging.getLogger(__name__)
 
@@ -80,7 +81,7 @@ def _execute_query(sql, params=None):
     try:
         conn = p.getconn()
     except pool.PoolError:
-        logger.error("Connection pool exhausted — returning empty DataFrame")
+        logger.error("Connection pool exhausted, returning empty DataFrame")
         return pd.DataFrame()
     try:
         with conn.cursor() as cur:
@@ -95,7 +96,7 @@ def _execute_query(sql, params=None):
         return df
     except psycopg2.extensions.QueryCanceledError:
         conn.rollback()
-        logger.warning("Query timed out after %d ms — returning empty DataFrame", _QUERY_TIMEOUT_MS)
+        logger.warning("Query timed out after %d ms, returning empty DataFrame", _QUERY_TIMEOUT_MS)
         return pd.DataFrame()
     except (psycopg2.OperationalError, psycopg2.InterfaceError) as exc:
         logger.error("Database connection failed: %s", exc)
@@ -190,7 +191,7 @@ def get_scan_data(filters=None):
             if retailers:
                 placeholders = ", ".join(["%s"] * len(retailers))
                 clauses.append(f"ds.retailer IN ({placeholders})")
-                params.extend(retailers)
+                params.extend(real_name(r) for r in retailers)
             if region:
                 clauses.append("ds.region = %s")
                 params.append(region)
@@ -218,7 +219,9 @@ def _scan_data_agg_from_scan(clauses, params, needs_store_join=False):
             "SELECT sd.sku, "
             "SUM(sd.units_sold) AS total_units, "
             "SUM(sd.dollars_sold) AS total_dollars, "
-            "COUNT(DISTINCT sd.store_id) AS door_count "
+            "COUNT(DISTINCT sd.store_id) AS door_count, "
+            "MIN(sd.week_ending) AS first_week, "
+            "MAX(sd.week_ending) AS last_week "
             "FROM fct_scan_data sd "
             "INNER JOIN dim_stores ds ON sd.store_id = ds.store_id"
         )
@@ -227,7 +230,9 @@ def _scan_data_agg_from_scan(clauses, params, needs_store_join=False):
             "SELECT sd.sku, "
             "SUM(sd.units_sold) AS total_units, "
             "SUM(sd.dollars_sold) AS total_dollars, "
-            "COUNT(DISTINCT sd.store_id) AS door_count "
+            "COUNT(DISTINCT sd.store_id) AS door_count, "
+            "MIN(sd.week_ending) AS first_week, "
+            "MAX(sd.week_ending) AS last_week "
             "FROM fct_scan_data sd"
         )
     if clauses:
@@ -237,69 +242,47 @@ def _scan_data_agg_from_scan(clauses, params, needs_store_join=False):
 
 
 def get_scan_data_agg(filters=None):
-    """Fetch per-SKU aggregated scan data.
+    """Fetch per-SKU scan totals for one period, always date-limited.
 
-    Fast path reads mart_sku_scan_totals directly (~50 rows, no GROUP BY),
-    but only when no restriction is in effect: the mart has no retailer
-    dimension and covers the full default quarter range, so any retailer/
-    region filter or narrower date selection falls back to a GROUP BY
-    over fct_scan_data with the appropriate WHERE clauses.
+    Missing quarters fall back to the default period, never to all history.
+    mart_sku_scan_totals is deliberately not used: it sums three years with
+    no date column, so it cannot be divided by any selected period's days.
 
-    Returns ~50 rows. Columns: sku, total_units, total_dollars, door_count.
+    Returns ~50 rows. Columns: sku, total_units, total_dollars, door_count,
+    first_week, last_week, period_days. period_days is the length of the
+    window queried; calculate_sppd_from_agg() refuses any other divisor.
     """
     filters = filters or {}
+    start_q = filters.get("start_quarter") or DEFAULT_START_QUARTER
+    end_q = filters.get("end_quarter") or DEFAULT_END_QUARTER
+    retailers = filters.get("retailers") or []
+    region = filters.get("region")
 
     def _load():
-        retailers = filters.get("retailers")
-        region = filters.get("region")
-        needs_store_filter = bool(retailers) or bool(region)
-
-        start_q = filters.get("start_quarter")
-        end_q = filters.get("end_quarter")
-        # The mart aggregates the full default range; a date restriction is
-        # in effect whenever either bound narrows that range.
-        needs_date_filter = (
-            (start_q is not None and start_q != DEFAULT_START_QUARTER)
-            or (end_q is not None and end_q != DEFAULT_END_QUARTER)
-        )
-
-        if not needs_store_filter and not needs_date_filter:
-            sql = (
-                "SELECT sku, "
-                "total_units::float AS total_units, "
-                "total_dollars::float AS total_dollars, "
-                "door_count::int AS door_count "
-                "FROM mart_sku_scan_totals "
-                "ORDER BY sku"
-            )
-            df = _execute_query(sql)
-            if df.empty:
-                df = _scan_data_agg_from_scan([], [])
-            return df
-
-        clauses = []
-        params = []
-
-        if start_q:
-            clauses.append("sd.week_ending >= %s")
-            params.append(_quarter_start_date(start_q))
-        if end_q:
-            clauses.append("sd.week_ending <= %s")
-            params.append(_quarter_end_date(end_q))
+        clauses = ["sd.week_ending >= %s", "sd.week_ending <= %s"]
+        params = [_quarter_start_date(start_q), _quarter_end_date(end_q)]
 
         if retailers:
             placeholders = ", ".join(["%s"] * len(retailers))
             clauses.append(f"ds.retailer IN ({placeholders})")
-            params.extend(retailers)
+            params.extend(real_name(r) for r in retailers)
         if region:
             clauses.append("ds.region = %s")
             params.append(region)
 
-        return _scan_data_agg_from_scan(
-            clauses, params, needs_store_join=needs_store_filter
+        df = _scan_data_agg_from_scan(
+            clauses, params, needs_store_join=bool(retailers) or bool(region)
         )
+        if not df.empty:
+            df["period_days"] = days_in_quarter_range(start_q, end_q)
+        return df
 
-    return _cached("scan_data_agg", filters, _load)
+    # Normalized key: the default view and the fixed medians share one query.
+    key = {
+        "retailers": retailers, "region": region,
+        "start_quarter": start_q, "end_quarter": end_q,
+    }
+    return _cached("scan_data_agg", key, _load)
 
 
 def get_distribution(filters=None):
@@ -340,7 +323,7 @@ def get_distribution(filters=None):
         if retailers:
             placeholders = ", ".join(["%s"] * len(retailers))
             clauses.append(f"fd.chain_name IN ({placeholders})")
-            params.extend(retailers)
+            params.extend(real_name(r) for r in retailers)
         if region:
             clauses.append("fd.region = %s")
             params.append(region)
@@ -419,7 +402,7 @@ def get_products():
 
 
 def get_category_median_sppd():
-    """Category median SPPD per product line, from the full unfiltered dataset.
+    """Category median SPPD per product line, from every item and store in the default period.
 
     Fixed benchmark for Indexed SPPD -- deliberately ignores any active
     UI filter (retailer/region/date range) so the benchmark doesn't shift
@@ -444,7 +427,7 @@ def get_category_median_sppd():
 def get_global_medians():
     """Fixed SPPD/ACV% medians for the quadrant dividing lines.
 
-    Computed from the full unfiltered dataset -- deliberately ignores any
+    Computed from every item and store in the default period -- deliberately ignores any
     active UI filter (retailer/region/date range) so the star/gem/dead/
     question quadrant splits don't reshuffle with the current selection.
     Cached like other query functions.
@@ -483,7 +466,11 @@ def _quarterly_sppd_from_scan(clauses, params):
     base += " GROUP BY sd.sku, yr, qtr ORDER BY sd.sku, yr, qtr"
     df = _execute_query(base, params)
     if not df.empty:
-        df["sppd"] = df["total_units"] / df["door_count"] / 91.0
+        days = [
+            days_in_quarter_range(f"Q{int(q)} {int(y)}", f"Q{int(q)} {int(y)}")
+            for y, q in zip(df["yr"], df["qtr"])
+        ]
+        df["sppd"] = df["total_units"] / df["door_count"] / days
     return df
 
 
@@ -527,7 +514,7 @@ def get_quarterly_sppd(filters=None):
             if retailers:
                 placeholders = ", ".join(["%s"] * len(retailers))
                 clauses.append(f"ds.retailer IN ({placeholders})")
-                params.extend(retailers)
+                params.extend(real_name(r) for r in retailers)
             if region:
                 clauses.append("ds.region = %s")
                 params.append(region)

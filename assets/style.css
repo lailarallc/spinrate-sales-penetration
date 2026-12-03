@@ -484,3 +484,15 @@ html, body {
     .hero-headline { font-size: 30px; }
     .hero-subhead  { font-size: 15px; }
 }
+
+/* Synthetic-data notice, above the headline */
+.synthetic-notice {
+    font-family: var(--ll-sans);
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--ll-london-35);
+    border-left: 3px solid var(--ll-london-85);
+    padding-left: var(--ll-space-md);
+    margin: 0 0 var(--ll-space-base) 0;
+    max-width: var(--ll-content-measure, 720px);
+}

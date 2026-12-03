@@ -4,14 +4,15 @@ import json
 
 from dash import Input, Output, State, callback, dcc, html, no_update
 
+from app.constants import DEFAULT_END_QUARTER, DEFAULT_START_QUARTER
+from app.retailer_labels import label
+
 QUARTER_OPTIONS = [
     {"label": f"Q{q} {y}", "value": f"Q{q} {y}"}
     for y in range(2023, 2026)
     for q in [1, 2, 3, 4]
 ]
 
-DEFAULT_START_QUARTER = "Q1 2025"
-DEFAULT_END_QUARTER = "Q4 2025"
 
 DEFAULT_FILTER_STATE = {
     "retailers": [],
@@ -156,7 +157,7 @@ def register_filter_callbacks():
             stores_df = db.get_stores()
             if stores_df.empty:
                 return [], []
-            retailers = sorted(stores_df["retailer"].dropna().unique())
+            retailers = sorted(label(r) for r in stores_df["retailer"].dropna().unique())
             regions = sorted(stores_df["region"].dropna().unique())
             retailer_opts = [{"label": r, "value": r} for r in retailers]
             region_opts = [{"label": r, "value": r} for r in regions]

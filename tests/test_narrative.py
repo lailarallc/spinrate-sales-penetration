@@ -248,8 +248,8 @@ class TestRenderNarrative:
         )
         result = _render_narrative(protagonists)
         text = _extract_text(result)
-        # "units per store per day" explains SPPD in context.
-        assert "units per store per day" in text
+        # "units per store per week" explains speed in context.
+        assert "units per store per week" in text
 
     def test_narrative_ends_with_protagonist(
         self, narrative_scan_agg_df, narrative_dist_df, sample_stores_df, narrative_products_df

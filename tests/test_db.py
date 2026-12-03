@@ -56,26 +56,21 @@ class TestGetScanDataAggDateRouting:
         # No retailer/region filter -> no dim_stores join needed.
         assert "dim_stores" not in sql
 
-    def test_full_default_range_uses_mart_fast_path(self):
-        """The full default quarter range carries no restriction -> mart path."""
+    @pytest.mark.parametrize("filters", [
+        {},
+        {"retailers": [], "region": None,
+         "start_quarter": DEFAULT_START_QUARTER, "end_quarter": DEFAULT_END_QUARTER},
+    ])
+    def test_default_period_is_date_limited(self, filters):
+        """The default view once read a three-year mart and divided by one
+        year of days. It must query the default period like any other."""
         with patch("app.db._execute_query", return_value=_fake_agg_df()) as mock_q:
-            db.get_scan_data_agg({
-                "retailers": [],
-                "region": None,
-                "start_quarter": DEFAULT_START_QUARTER,
-                "end_quarter": DEFAULT_END_QUARTER,
-            })
+            result = db.get_scan_data_agg(filters)
 
-        sql = mock_q.call_args[0][0]
-        assert "mart_sku_scan_totals" in sql
-
-    def test_no_filters_uses_mart_fast_path(self):
-        """Empty filters (fixed-benchmark callers) keep the mart fast path."""
-        with patch("app.db._execute_query", return_value=_fake_agg_df()) as mock_q:
-            db.get_scan_data_agg({})
-
-        sql = mock_q.call_args[0][0]
-        assert "mart_sku_scan_totals" in sql
+        sql, params = mock_q.call_args[0]
+        assert "mart_sku_scan_totals" not in sql
+        assert params == ["2025-01-01", "2025-12-31"]
+        assert set(result["period_days"]) == {364}
 
     def test_single_quarter_periods_differ(self):
         """Migration-style per-quarter filters must issue distinct date-bounded queries.

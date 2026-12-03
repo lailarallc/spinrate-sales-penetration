@@ -8,7 +8,14 @@ Follows doormath's pattern: DataFrame in, scalar/DataFrame out.
 import numpy as np
 import pandas as pd
 
-from app.constants import QUADRANT_LABELS
+from app.constants import DEFAULT_END_QUARTER, DEFAULT_START_QUARTER, QUADRANT_LABELS
+
+# Speed is calculated per day and shown per week.
+DAYS_PER_WEEK = 7
+
+
+class PeriodMismatchError(ValueError):
+    """Units from one period were about to be divided by another period's days."""
 
 
 def classify_quadrant(sppd, acv_pct, median_sppd, median_acv):
@@ -65,8 +72,36 @@ def calculate_sppd(scan_df, days_in_period):
     return agg
 
 
+def _check_period(agg_df, days_in_period):
+    """Refuse to divide units by a day count from a different period.
+
+    db.get_scan_data_agg() reports what it actually summed: period_days (the
+    window it queried) and first_week / last_week (the scan weeks found).
+    The window must equal the divisor, and the weeks found can never span
+    more days than the divisor. This is the guard for the bug where three
+    years of units were divided by one year of days.
+    """
+    if "period_days" in agg_df.columns:
+        periods = set(agg_df["period_days"])
+        if periods != {days_in_period}:
+            raise PeriodMismatchError(
+                f"units cover {sorted(periods)} days but the divisor is {days_in_period}"
+            )
+    if {"first_week", "last_week"} <= set(agg_df.columns):
+        first = pd.to_datetime(agg_df["first_week"]).min()
+        last = pd.to_datetime(agg_df["last_week"]).max()
+        span = (last - first).days + DAYS_PER_WEEK
+        if span > days_in_period:
+            raise PeriodMismatchError(
+                f"scan weeks span {span} days but the divisor is {days_in_period}"
+            )
+
+
 def calculate_sppd_from_agg(agg_df, days_in_period):
     """Calculate SPPD from pre-aggregated scan data (SQL GROUP BY).
+
+    Raises PeriodMismatchError when the aggregate says it covers a different
+    period than days_in_period (see _check_period).
 
     Parameters
     ----------
@@ -81,6 +116,8 @@ def calculate_sppd_from_agg(agg_df, days_in_period):
     """
     if agg_df.empty or days_in_period <= 0:
         return pd.DataFrame(columns=["sku", "total_units", "door_count", "sppd"])
+
+    _check_period(agg_df, days_in_period)
 
     result = agg_df[agg_df["door_count"] > 0].copy()
     result["sppd"] = result["total_units"] / result["door_count"] / days_in_period
@@ -301,8 +338,10 @@ def calculate_velocity_trend(scan_df, products_df, n_quarters=4):
         door_count=("store_id", "nunique"),
     ).reset_index()
 
-    # Days per quarter approximation (91 days).
-    quarterly["sppd"] = quarterly["total_units"] / quarterly["door_count"] / 91.0
+    days = quarterly["quarter"].map(
+        lambda q: days_in_quarter_range(f"{q[4:]} {q[:4]}", f"{q[4:]} {q[:4]}")
+    )
+    quarterly["sppd"] = quarterly["total_units"] / quarterly["door_count"] / days
 
     # Map quarters to numeric indices for slope calculation.
     quarter_order = {q: i for i, q in enumerate(recent_quarters)}
@@ -467,7 +506,36 @@ def calculate_at_risk_score(indexed_sppd_df, trend_df):
     return result[["sku", "indexed_sppd", "trend", "at_risk_tier"]]
 
 
-# ── Expansion upside ────────────────────────────────────────────────
+# ── Expansion gap (speed rank minus reach rank) ─────────────────────
+
+def calculate_speed_reach_gap(merged_df):
+    """Rank items by how far their speed outruns their reach.
+
+    speed_pct = share of the other items this one outsells per store.
+    reach_pct = share of the other items this one out-reaches on ACV%.
+    gap_points = speed_pct - reach_pct, in percentile points.
+
+    No assumption about what happens to speed when stores are added, and no
+    dollar projection: it only ranks what the scan data already shows.
+
+    Parameters
+    ----------
+    merged_df : DataFrame
+        One row per item, every item in view. Must contain: sku, sppd, acv_pct.
+
+    Returns
+    -------
+    Copy of merged_df with speed_pct, reach_pct and gap_points (0-100 scale).
+    """
+    out = merged_df.copy()
+    others = max(len(out) - 1, 1)
+    out["speed_pct"] = (out["sppd"].rank(method="min") - 1) / others * 100
+    out["reach_pct"] = (out["acv_pct"].rank(method="min") - 1) / others * 100
+    out["gap_points"] = out["speed_pct"] - out["reach_pct"]
+    return out
+
+
+# ── Expansion upside (client mode only) ────────────────────────────────────────────────
 
 def calculate_expansion_upside(sppd_df, dist_df, stores_df, products_df, benchmarks_df,
                                days_in_period=91.0):
@@ -548,31 +616,50 @@ def calculate_expansion_upside(sppd_df, dist_df, stores_df, products_df, benchma
 
 # ── Utility: days in period for quarter ranges ──────────────────────
 
-def days_in_quarter_range(start_quarter, end_quarter):
-    """Approximate the number of days in a quarter range.
+def _parse_quarter(quarter):
+    """Return (year, quarter number) for "Q<1-4> <year>", or raise ValueError."""
+    q, year = quarter.split()
+    num = int(q[1:])
+    if q[0] != "Q" or not 1 <= num <= 4:
+        raise ValueError(f"not a quarter: {quarter}")
+    return int(year), num
 
-    Each quarter is 91 days (13 weeks).  Returns total days for the
-    inclusive range from start_quarter through end_quarter.
-    Parses quarter strings directly — no hardcoded year list.
+
+def quarter_bounds(start_quarter, end_quarter):
+    """First and last calendar day of an inclusive quarter range."""
+    sy, sq = _parse_quarter(start_quarter)
+    ey, eq = _parse_quarter(end_quarter)
+    start = pd.Timestamp(year=sy, month=(sq - 1) * 3 + 1, day=1)
+    end = pd.Timestamp(year=ey, month=eq * 3, day=1) + pd.offsets.MonthEnd(0)
+    return start, end
+
+
+def days_in_quarter_range(start_quarter, end_quarter):
+    """Days of sales in an inclusive quarter range.
+
+    The data is weekly and each week is filed under the Saturday it ends on,
+    so a range holds seven days for every Saturday inside it. Most quarters
+    have 13 (91 days), but not all: Q1 2023 has 12 and Q3 2023 has 14. A flat
+    91 would divide those by the wrong number of days.
 
     Falls back to 91 (one quarter) for any input that isn't a valid
-    "Q<1-4> <year>" string. Previously used int(sq[1]) with no range
-    check, so e.g. "Q9 2025" parsed as quarter 9 instead of being
-    rejected -- harmless as a start_quarter (the max(..., 1) floor
-    happened to mask it), but wrong as an end_quarter (it would count
-    extra quarters instead of falling back).
+    "Q<1-4> <year>" string, and for a range that ends before it starts.
     """
     try:
-        sq, sy = start_quarter.split()
-        eq, ey = end_quarter.split()
-        sq_num = int(sq[1:])
-        eq_num = int(eq[1:])
-        if sq[0] != "Q" or eq[0] != "Q" or not (1 <= sq_num <= 4) or not (1 <= eq_num <= 4):
-            return 91
-        start_idx = int(sy) * 4 + sq_num
-        end_idx = int(ey) * 4 + eq_num
-    except (ValueError, IndexError):
+        start, end = quarter_bounds(start_quarter, end_quarter)
+    except (ValueError, IndexError, AttributeError):
         return 91
+    saturdays = len(pd.date_range(start, end, freq="W-SAT"))
+    return saturdays * DAYS_PER_WEEK or 91
 
-    n_quarters = max(end_idx - start_idx + 1, 1)
-    return n_quarters * 91
+
+def period_label(filters=None):
+    """Plain-words period for a dollar total, e.g. "Q1 to Q4 2025"."""
+    filters = filters or {}
+    start_q = filters.get("start_quarter") or DEFAULT_START_QUARTER
+    end_q = filters.get("end_quarter") or DEFAULT_END_QUARTER
+    if start_q == end_q:
+        return start_q
+    if start_q.split()[1] == end_q.split()[1]:
+        return f"{start_q.split()[0]} to {end_q}"
+    return f"{start_q} to {end_q}"

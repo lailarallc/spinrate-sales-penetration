@@ -139,8 +139,24 @@ QUADRANT_LABELS = {
     "question_mark": "Question Marks",
 }
 
-# ── SPPD formula (for display in UI per R10) ──
-SPPD_FORMULA = "SPPD = Total Units ÷ Carrying Stores ÷ Days in Period"
+# ── Default reporting period ──
+DEFAULT_START_QUARTER = "Q1 2025"
+DEFAULT_END_QUARTER = "Q4 2025"
+
+# ── Speed formula (for display in UI per R10) ──
+SPPD_FORMULA = (
+    "Speed = units sold ÷ stores that sold the item ÷ weeks in the period "
+    "(units per store per week). Units and weeks always cover the same period."
+)
+
+# How this page's speed relates to the SKU decision tool's.
+SPEED_COMPARISON_NOTE = (
+    "The SKU decision tool shows slightly different speeds for the same items. "
+    "It averages all three years and counts only weeks in which a store recorded "
+    "a sale; this page uses the period selected above and counts every week for "
+    "every store that sold the item. Example, olive oil (CHP-PS-004): 17.1 here "
+    "for Q1 to Q4 2025, 17.5 there."
+)
 
 
 # ── Format helpers ──
@@ -168,6 +184,13 @@ def fmt_number(value):
     if _is_missing(value):
         return "N/A"
     return f"{value:,.0f}"
+
+
+def fmt_speed(sppd):
+    """Format a per-day speed as units per store per week."""
+    if _is_missing(sppd):
+        return "N/A"
+    return f"{sppd * 7:.1f}"
 
 
 def fmt_dollars(value):

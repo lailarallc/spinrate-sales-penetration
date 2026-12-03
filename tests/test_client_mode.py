@@ -101,8 +101,8 @@ def test_window_label_tracks_scan_span_not_a_hardcode(tmp_path):
     cfg = _cfg(tmp_path)
     first_a = min(WEEKS)
     early_b = first_a - timedelta(weeks=20)          # still a Saturday, on-grid
-    win_a = f"scan weeks {first_a.strftime('%b %d, %Y')} – {AS_OF.strftime('%b %d, %Y')} (13 weeks)"
-    win_b = f"scan weeks {early_b.strftime('%b %d, %Y')} – {AS_OF.strftime('%b %d, %Y')} (14 weeks)"
+    win_a = f"scan weeks {first_a.strftime('%b %d, %Y')} to {AS_OF.strftime('%b %d, %Y')} (13 weeks)"
+    win_b = f"scan weeks {early_b.strftime('%b %d, %Y')} to {AS_OF.strftime('%b %d, %Y')} (14 weeks)"
 
     res_a = client_mode.run(str(cfg), str(tmp_path / "out_a"), _args(str(sp), str(ap), str(stp), str(pp)))
     html_a = Path(res_a["report"]).read_text(encoding="utf-8")

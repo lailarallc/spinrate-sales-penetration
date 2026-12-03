@@ -10,7 +10,7 @@ Total sales hide whether growth comes from being in more stores or selling faste
 
 - **Interactive quadrant chart** — items plotted by distribution penetration (x) vs velocity/SPPD (y), bubble-sized by total dollars, filterable by banner/region/time window
 - **Quadrant migration view** — which items moved quadrants vs last period
-- **Ranked expansion case list** — hidden gems with dollarized upside if distribution rose to category-leader levels
+- **Ranked expansion case list**: hidden gems ranked by the gap between how fast they sell and how many stores they reach
 - **Ranked at-risk list** — wide-but-dead items with facings likely under review
 
 Four quadrants:
@@ -22,7 +22,7 @@ Four quadrants:
 
 ## Why it matters
 
-A topline sales report treats every dollar the same; a category buyer does not. Items that are everywhere but barely turning are the first casualties of a shelf reset, while fast-turning items stuck in a quarter of doors are the strongest expansion pitch a brand has. Separating the two — and putting a dollar figure on each expansion case — is the difference between walking into a buyer meeting with a defense and walking in with an ask.
+A topline sales report treats every dollar the same; a category buyer does not. Items that are everywhere but barely turning are the first casualties of a shelf reset, while fast-turning items stuck in a quarter of doors are the strongest expansion pitch a brand has. Separating the two is the difference between walking into a buyer meeting with a defense and walking in with an ask.
 
 ## Cinderhaven context
 

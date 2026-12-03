@@ -68,7 +68,7 @@ def _resolve_inputs(config, args):
 
 
 def _fmt_dollars(v):
-    return "—" if v is None else f"${v:,.0f}"
+    return "n/a" if v is None else f"${v:,.0f}"
 
 
 def _deliverable_html(config, table, totals, window_label, basis_word,
@@ -86,7 +86,7 @@ def _deliverable_html(config, table, totals, window_label, basis_word,
     lim_html = "".join(f"<li>{esc(x)}</li>" for x in limitations)
     return f"""<!doctype html><html lang=en><head><meta charset=utf-8>
 <meta name=viewport content="width=device-width, initial-scale=1">
-<title>SPPD &amp; Expansion Upside — {esc(config.client_name)}</title>
+<title>SPPD &amp; Expansion Upside: {esc(config.client_name)}</title>
 <style>{_css(draft)}</style></head>
 <body class="{draft_class.strip()}"><main class=ll-page>
 <header class=ll-header>
@@ -104,11 +104,11 @@ def _deliverable_html(config, table, totals, window_label, basis_word,
   <div>{_fmt_dollars(totals['leader'])} at category-leader doors ·
        {_fmt_dollars(totals['current'])} current {esc(basis_word)} revenue</div>
   <div class=ll-basis>Basis: <strong>upside is valued at WHOLESALE price</strong>;
-       current revenue is {esc(basis_word)} dollars — the two are different bases,
+       current revenue is {esc(basis_word)} dollars; the two are different bases,
        shown side by side and never mixed.<br>Window: {esc(window_label)}</div>
 </section>
 <section class=ll-section>
-  <h2 class=ll-h2>Upside by item — current ({esc(basis_word)}) vs projected (wholesale)</h2>
+  <h2 class=ll-h2>Upside by item: current ({esc(basis_word)}) vs projected (wholesale)</h2>
   <table class=ll-table><thead><tr><th>Item</th><th>SKU</th><th>Doors</th>
   <th>Current $ ({esc(basis_word)})</th><th>Upside @ median (wholesale)</th>
   <th>Upside @ leader (wholesale)</th></tr></thead><tbody>{rows}</tbody></table>
@@ -210,7 +210,7 @@ def run(config_path: str, out_dir: str, args, *, final: bool = False) -> dict:
         for key, report in blocked.items():
             paths = write_report(report, config, str(out), provenance=provenance, draft=not final,
                                  basename=f"data-readiness-{key}",
-                                 title=f"Spin Rate Data Readiness Report — {key}")
+                                 title=f"Spin Rate Data Readiness Report: {key}")
             written[key] = paths["html"]
         return {"status": "blocked", "blocked_files": list(blocked), "readiness_reports": written}
 
@@ -243,7 +243,7 @@ def run(config_path: str, out_dir: str, args, *, final: bool = False) -> dict:
         "current": round(float(table["current_dollars"].sum()), 2),
     }
     first, last = win["week_ending"].min(), win["week_ending"].max()
-    window_label = (f"scan weeks {first.strftime('%b %d, %Y')} – {last.strftime('%b %d, %Y')} "
+    window_label = (f"scan weeks {first.strftime('%b %d, %Y')} to {last.strftime('%b %d, %Y')} "
                     f"({n_weeks} weeks) · as of {as_of.strftime('%b %d, %Y')}")
 
     limitations = []
@@ -252,7 +252,7 @@ def run(config_path: str, out_dir: str, args, *, final: bool = False) -> dict:
             if f.severity == "warning":
                 limitations.append(f"[{key}] {f.message}")
     if not limitations:
-        limitations.append("No warnings — all inputs passed preflight cleanly.")
+        limitations.append("No warnings: all inputs passed preflight cleanly.")
 
     csv_path = out / "expansion-upside.csv"
     table.to_csv(csv_path, index=False)
@@ -274,7 +274,7 @@ def main(argv=None) -> int:
     args = ap.parse_args(argv)
     result = run(args.config, args.out, args, final=args.final)
     if result["status"] == "blocked":
-        print("BLOCKED — data not ready. Readiness report(s):")
+        print("BLOCKED: data not ready. Readiness report(s):")
         for key, path in result["readiness_reports"].items():
             print(f"  {key}: {path}")
         return 3

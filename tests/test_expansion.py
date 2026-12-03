@@ -5,9 +5,9 @@ from unittest.mock import patch
 import pandas as pd
 import pytest
 
+from app.calculations import calculate_speed_reach_gap
 from app.views.expansion import (
     MIN_DOOR_THRESHOLD,
-    _generate_guidance,
     build_expansion_data,
     layout,
 )
@@ -36,7 +36,7 @@ def mock_db_returns(
         mock_db.get_scan_data_agg.return_value = _agg_scan(sample_scan_df)
         mock_db.get_distribution.return_value = sample_dist_df.copy()
         mock_db.get_stores.return_value = sample_stores_df.copy()
-        mock_db.get_benchmarks.return_value = sample_benchmarks_df.copy()
+        mock_db.get_global_medians.return_value = pd.DataFrame([{"median_sppd": 0.1, "median_acv": 0.9}])
         mock_db.get_products.return_value = sample_products_df.copy()
         yield mock_db
 
@@ -80,7 +80,7 @@ class TestBuildExpansionData:
             mock_db.get_scan_data_agg.return_value = _agg_scan(scan_df)
             mock_db.get_distribution.return_value = dist_df
             mock_db.get_stores.return_value = sample_stores_df
-            mock_db.get_benchmarks.return_value = sample_benchmarks_df
+            mock_db.get_global_medians.return_value = pd.DataFrame([{"median_sppd": 0.1, "median_acv": 0.9}])
             mock_db.get_products.return_value = products_df
 
             rows_df, summary = build_expansion_data(default_filters)
@@ -98,63 +98,37 @@ class TestBuildExpansionData:
             assert rows_df.empty
             assert summary == {}
 
-    def test_projections_monotonically_increasing(self, mock_db_returns, default_filters):
-        rows_df, _ = build_expansion_data(default_filters)
-        assert not rows_df.empty, "Expected CHP-AS-001 to appear as a hidden gem"
-        for _, row in rows_df.iterrows():
-            assert row["upside_median_dollars"] <= row["upside_p75_dollars"]
-            assert row["upside_p75_dollars"] <= row["upside_leader_dollars"]
-
-    def test_hidden_gem_has_strictly_increasing_projections(self, mock_db_returns, default_filters):
-        """CHP-AS-001 (5 doors, below its product line's median/p75/leader)
-        must show real, strictly increasing dollar projections -- a
-        regression that collapsed all three targets to the same value
-        would pass a bare `<=` check but not this one."""
-        rows_df, _ = build_expansion_data(default_filters)
-        row = rows_df[rows_df["sku"] == "CHP-AS-001"].iloc[0]
-        assert pytest.approx(row["upside_median_dollars"], abs=0.01) == 125.0
-        assert pytest.approx(row["upside_p75_dollars"], abs=0.01) == 187.5
-        assert pytest.approx(row["upside_leader_dollars"], abs=0.01) == 250.0
-        assert row["upside_median_dollars"] < row["upside_p75_dollars"] < row["upside_leader_dollars"]
-
-    def test_sorted_by_median_upside_descending(self, mock_db_returns, default_filters):
-        rows_df, _ = build_expansion_data(default_filters)
-        if len(rows_df) > 1:
-            values = rows_df["upside_median_dollars"].tolist()
-            assert values == sorted(values, reverse=True)
-
-    def test_summary_has_expected_keys(self, mock_db_returns, default_filters):
+    def test_hidden_gem_is_ranked_without_projected_dollars(self, mock_db_returns, default_filters):
         rows_df, summary = build_expansion_data(default_filters)
-        if summary:
-            assert "count" in summary
-            assert "total_median_upside" in summary
-            assert "total_p75_upside" in summary
-            assert "total_leader_upside" in summary
+        assert "CHP-AS-001" in set(rows_df["sku"])
+        assert not [c for c in rows_df.columns if "upside" in c]
+        assert set(summary) == {"count", "items_ranked"}
+
+    def test_gems_use_the_fixed_medians(self, mock_db_returns, default_filters):
+        """Same lines as the Quadrant tab, not medians of the selection."""
+        mock_db_returns.get_global_medians.return_value = pd.DataFrame(
+            [{"median_sppd": 1e9, "median_acv": 0.9}]
+        )
+        rows_df, summary = build_expansion_data(default_filters)
+        assert rows_df.empty and summary == {}
 
 
-# ── _generate_guidance ───────────────────────────────────────────────
+class TestSpeedReachGap:
+    def test_gap_is_speed_rank_minus_reach_rank(self):
+        out = calculate_speed_reach_gap(pd.DataFrame({
+            "sku": list("ABCDE"),
+            "sppd": [5.0, 4.0, 3.0, 2.0, 1.0],
+            "acv_pct": [0.1, 0.5, 0.3, 0.2, 0.4],
+        })).set_index("sku")
+        assert out.loc["A", "speed_pct"] == 100 and out.loc["A", "reach_pct"] == 0
+        assert out.loc["A", "gap_points"] == 100
+        assert out.loc["B", "gap_points"] == 75 - 100
+        assert out["gap_points"].sum() == 0
 
-
-class TestGenerateGuidance:
-    def test_already_at_leader(self):
-        row = {"acv_pct": 0.95, "current_doors": 100, "leader_doors": 90}
-        assert "Already at category-leading" in _generate_guidance(row)
-
-    def test_strong_base(self):
-        row = {"acv_pct": 0.50, "current_doors": 50, "leader_doors": 200}
-        assert "75th percentile" in _generate_guidance(row)
-
-    def test_solid_base(self):
-        row = {"acv_pct": 0.25, "current_doors": 30, "leader_doors": 200}
-        assert "Median" in _generate_guidance(row)
-
-    def test_narrow_distribution(self):
-        row = {"acv_pct": 0.12, "current_doors": 15, "leader_doors": 200}
-        assert "Narrow" in _generate_guidance(row)
-
-    def test_very_limited(self):
-        row = {"acv_pct": 0.05, "current_doors": 5, "leader_doors": 200}
-        assert "Very limited" in _generate_guidance(row)
+    def test_rows_sorted_by_gap(self, mock_db_returns, default_filters):
+        rows_df, _ = build_expansion_data(default_filters)
+        gaps = rows_df["gap_points"].tolist()
+        assert gaps == sorted(gaps, reverse=True)
 
 
 # ── Layout structure ─────────────────────────────────────────────────

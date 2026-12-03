@@ -9,7 +9,7 @@ app = dash.Dash(
     __name__,
     assets_folder="../assets",
     suppress_callback_exceptions=True,
-    title="Spin Rate — Penetration × Velocity",
+    title="Spin Rate: Penetration × Velocity",
     meta_tags=[
         {"name": "viewport", "content": "width=device-width, initial-scale=1"},
         {"name": "description", "content": "Every item plotted by distribution penetration against velocity, bubble-sized by dollars, across four quadrants."},
@@ -53,7 +53,7 @@ _LOADING_OVERLAY = """
         display: flex;
         align-items: center;
         justify-content: center;
-        background: #f5f3ee; /* Canvas — London-100 warmed */
+        background: #f5f3ee; /* Canvas, London-100 warmed */
         transition: opacity 300ms ease-out;
       }
       #spinrate-loading.sr-hide { opacity: 0; pointer-events: none; }

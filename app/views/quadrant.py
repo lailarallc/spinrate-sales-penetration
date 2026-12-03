@@ -26,6 +26,8 @@ from app.calculations import (
     calculate_velocity_trend_from_quarterly,
     classify_quadrant,
     days_in_quarter_range,
+    DAYS_PER_WEEK,
+    period_label,
 )
 from app.charts import CHART_CONFIG, economist_layout
 from app.components import dark_callout_card, definitions_panel
@@ -41,13 +43,16 @@ from app.constants import (
     PRODUCT_LINE_COLORS,
     QUADRANT_LABELS,
     REFERENCE,
+    SPEED_COMPARISON_NOTE,
     SPPD_FORMULA,
     TEXT_SECONDARY,
     WHITE,
     fmt_dollars,
     fmt_number,
     fmt_pct,
+    fmt_speed,
 )
+from app.lists import QUADRANT_COMPARES, also_on
 
 # ── Configuration ─────────────────────────────────────────────────
 
@@ -60,8 +65,8 @@ _BUBBLE_SIZE_MAX = 45
 
 # Shown next to the SPPD formula only while the Indexed SPPD toggle is on.
 INDEXED_SPPD_NOTE = (
-    "Indexed SPPD = each SKU's SPPD ÷ its product line's full-dataset "
-    "median. 1.0 = category-typical; above 1 is faster-selling, below is "
+    "Indexed speed = each item's speed ÷ its product line's full-dataset "
+    "median for Q1 to Q4 2025. 1.0 = category-typical; above 1 is faster-selling, below is "
     "slower."
 )
 
@@ -106,14 +111,15 @@ def _assign_product_line_colors(product_lines):
     return color_map
 
 
-def _hover_text(df):
+def _hover_text(df, period=None):
     """Pre-format hover text for each row so Plotly renders it directly."""
+    period = period or period_label()
     return [
         f"<b>{row['product_name']}</b><br>"
         f"SKU: {row['sku']}<br>"
-        f"SPPD: {row['sppd']:.4f}<br>"
+        f"Units per store per week: {fmt_speed(row['sppd'])}<br>"
         f"ACV%: {row['acv_pct']:.1%}<br>"
-        f"Total $: ${row['total_dollars']:,.0f}<br>"
+        f"Retail sales, {period}: ${row['total_dollars']:,.0f}<br>"
         f"Doors: {int(row['door_count']):,}<br>"
         f"Quadrant: {row['quadrant']}"
         for _, row in df.iterrows()
@@ -179,7 +185,7 @@ def _build_custom_legend(chart_df):
     )
 
 
-def _build_quadrant_figure(chart_df, median_sppd, median_acv, indexed_mode=False):
+def _build_quadrant_figure(chart_df, median_sppd, median_acv, indexed_mode=False, period=None):
     """Build the Plotly bubble scatter figure.
 
     Parameters
@@ -196,7 +202,10 @@ def _build_quadrant_figure(chart_df, median_sppd, median_acv, indexed_mode=False
         If True, y-axis shows indexed SPPD with 1.0 dividing line.
     """
     y_col = "indexed_sppd" if indexed_mode else "sppd"
-    y_label = "Indexed SPPD (vs category median)" if indexed_mode else "SPPD (units / store / day)"
+    y_label = "Indexed speed (vs product line median)" if indexed_mode else "Units per store per week"
+    # Speeds are stored per day and charted per week; the index has no unit.
+    y_scale = 1 if indexed_mode else DAYS_PER_WEEK
+    median_sppd = median_sppd * y_scale
 
     fig = go.Figure()
 
@@ -215,7 +224,7 @@ def _build_quadrant_figure(chart_df, median_sppd, median_acv, indexed_mode=False
             fig.add_trace(
                 go.Scatter(
                     x=normal["acv_pct"].tolist(),
-                    y=normal[y_col].tolist(),
+                    y=(normal[y_col] * y_scale).tolist(),
                     mode="markers",
                     name=pl,
                     customdata=np.stack(
@@ -236,7 +245,7 @@ def _build_quadrant_figure(chart_df, median_sppd, median_acv, indexed_mode=False
                         opacity=normal["opacity"].tolist(),
                         line=dict(width=1, color=INK),
                     ),
-                    hovertext=_hover_text(normal),
+                    hovertext=_hover_text(normal, period),
                     hoverinfo="text",
                     legendgroup=pl,
                     showlegend=True,
@@ -247,7 +256,7 @@ def _build_quadrant_figure(chart_df, median_sppd, median_acv, indexed_mode=False
             fig.add_trace(
                 go.Scatter(
                     x=low_door["acv_pct"].tolist(),
-                    y=low_door[y_col].tolist(),
+                    y=(low_door[y_col] * y_scale).tolist(),
                     mode="markers",
                     # No "(low doors)" suffix -- the low-door/normal split is
                     # communicated by the faded/dashed marker style plus the
@@ -271,7 +280,7 @@ def _build_quadrant_figure(chart_df, median_sppd, median_acv, indexed_mode=False
                         opacity=0.4,
                         line=dict(width=2, color=color, dash="dash"),
                     ),
-                    hovertext=_hover_text(low_door),
+                    hovertext=_hover_text(low_door, period),
                     hoverinfo="text",
                     legendgroup=pl,
                     # Fold low-door markers into the product line's legend entry so
@@ -417,10 +426,12 @@ def _build_empty_figure():
     return fig
 
 
-def _build_quadrant_summary(chart_df):
+def _build_quadrant_summary(chart_df, period=None, marks=None, default=""):
     """Build interactive summary — click a quadrant count to expand its item list."""
     if chart_df.empty:
         return []
+    period = period or period_label()
+    marks = marks or {}
 
     quadrant_order = [
         ("star", "stars"),
@@ -463,9 +474,14 @@ def _build_quadrant_summary(chart_df):
                             style={"fontWeight": "600", "color": INK},
                         ),
                         html.Span(
-                            f"  {fmt_dollars(row['total_dollars'])}  ·  "
-                            f"{row['sppd']:.4f} SPPD  ·  {row['acv_pct']:.1%} ACV%",
+                            f"  {fmt_dollars(row['total_dollars'])} ({period})  ·  "
+                            f"{fmt_speed(row['sppd'])} units/store/week  ·  {row['acv_pct']:.1%} ACV%",
                             style={"color": TEXT_SECONDARY},
+                        ),
+                        html.Span(
+                            f"  ·  Also on: {marks.get(row['sku'], default)}"
+                            if marks.get(row["sku"], default) else "",
+                            style={"color": CHICAGO_20, "fontWeight": "600"},
                         ),
                     ],
                     style={
@@ -526,7 +542,7 @@ def layout():
             html.Div(
                 [
                     html.Button(
-                        "Show Indexed SPPD",
+                        "Show Indexed Speed",
                         id="indexed-sppd-toggle",
                         n_clicks=0,
                         className="indexed-toggle-btn",
@@ -571,6 +587,7 @@ def layout():
                 "Faded/dashed markers = low door count (<10 stores).",
                 className="formula-note",
             ),
+            html.P(QUADRANT_COMPARES, className="formula-note"),
             # Summary callout (quadrant counts + top items).
             html.Div(id="quadrant-summary", className="chart-summary"),
             # SPPD formula note.
@@ -578,6 +595,7 @@ def layout():
                 SPPD_FORMULA,
                 className="formula-note",
             ),
+            html.P(SPEED_COMPARISON_NOTE, className="formula-note"),
             definitions_panel(),
             # Indexed SPPD explanation — only populated while the toggle is on.
             html.Div(id="indexed-sppd-note"),
@@ -621,7 +639,7 @@ def register_callbacks():
     def _update_toggle_label(indexed_mode):
         if indexed_mode:
             return (
-                "Show Raw SPPD",
+                "Show Raw Speed",
                 {
                     "backgroundColor": CHICAGO_20,
                     "color": WHITE,
@@ -636,7 +654,7 @@ def register_callbacks():
                 html.P(INDEXED_SPPD_NOTE, className="formula-note"),
             )
         return (
-            "Show Indexed SPPD",
+            "Show Indexed Speed",
             {
                 "backgroundColor": INFO_BG,
                 "color": CHICAGO_20,
@@ -767,8 +785,11 @@ def register_callbacks():
         chart_df["product_name"] = chart_df["product_name"].fillna(chart_df["sku"])
         chart_df["product_line"] = chart_df["product_line"].fillna("Unknown")
 
-        fig = _build_quadrant_figure(chart_df, median_sppd, median_acv, indexed_mode)
-        summary = _build_quadrant_summary(chart_df)
+        fig = _build_quadrant_figure(
+            chart_df, median_sppd, median_acv, indexed_mode, period_label(filters)
+        )
+        marks, default = also_on(filters, exclude="expansion")
+        summary = _build_quadrant_summary(chart_df, period_label(filters), marks, default)
         legend = _build_custom_legend(chart_df)
         return fig, summary, legend, acv_caption
 
@@ -867,9 +888,9 @@ def register_callbacks():
         trend_label = sku_trend["trend"].iloc[0].capitalize() if not sku_trend.empty else "N/A"
 
         rows = [
-            {"label": "SPPD", "value": f"{sppd_val:.4f}"},
+            {"label": "Units per store per week", "value": fmt_speed(sppd_val)},
             {"label": "ACV%", "value": fmt_pct(acv_val)},
-            {"label": "Total Dollars", "value": fmt_dollars(sku_dollars)},
+            {"label": f"Retail scan sales, {period_label(filters)}", "value": fmt_dollars(sku_dollars)},
             {"label": "Door Count", "value": fmt_number(door_count)},
             {"label": "Quadrant", "value": quadrant},
             {"label": "Velocity Trend", "value": trend_label},

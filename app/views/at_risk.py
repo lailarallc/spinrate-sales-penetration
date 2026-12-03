@@ -21,9 +21,13 @@ from app.calculations import (
     calculate_sppd_from_agg,
     calculate_velocity_trend_from_quarterly,
     days_in_quarter_range,
+    period_label,
+    DAYS_PER_WEEK,
 )
 from app.components import annotation_callout, dark_callout_card, data_grid, definitions_panel, hero_card
 from app.constants import (
+    DEFAULT_END_QUARTER,
+    DEFAULT_START_QUARTER,
     FAIL_BG,
     FAIL_TEXT,
     FONT_SANS,
@@ -32,6 +36,7 @@ from app.constants import (
     INK,
     SG_20,
     SG_55,
+    SPEED_COMPARISON_NOTE,
     SPPD_FORMULA,
     TEXT_SECONDARY,
     TOKYO_20,
@@ -42,7 +47,9 @@ from app.constants import (
     fmt_dollars,
     fmt_number,
     fmt_pct,
+    fmt_speed,
 )
+from app.lists import AT_RISK_COMPARES, also_on
 
 # ── Tier metadata ────────────────────────────────────────────────
 
@@ -53,7 +60,7 @@ TIER_CONFIG = {
         "bg": FAIL_BG,
         "text": FAIL_TEXT,
         "accent": TOKYO_40,
-        "description": "Below category median and declining — needs immediate attention.",
+        "description": "Slower than its product line and declining: needs immediate attention.",
     },
     "fix_or_rationalize": {
         "label": "Fix or Rationalize",
@@ -61,7 +68,7 @@ TIER_CONFIG = {
         "bg": WARN_BG,
         "text": WARN_TEXT,
         "accent": SG_55,
-        "description": "Below category median but stable — fix velocity or rationalize distribution.",
+        "description": "Slower than its product line but stable: fix speed or rationalize distribution.",
     },
     "watchlist": {
         "label": "Watchlist",
@@ -69,7 +76,7 @@ TIER_CONFIG = {
         "bg": HK_85,
         "text": HK_35,
         "accent": HK_35,
-        "description": "Above median but velocity declining — monitor before it worsens.",
+        "description": "Faster than its product line but slowing: monitor before it worsens.",
     },
 }
 
@@ -80,27 +87,27 @@ TIER_CONFIG = {
 # combine a narrow snapshot with a two-year trend -- surfaced here so it
 # isn't silently conflated.
 WINDOW_NOTE = (
-    "Level (Indexed SPPD) reflects the date range selected above. "
-    "Trend is a long-run signal — the trailing 8 quarters, independent of "
-    "that date filter — because a velocity slope needs history to be "
+    "Level (speed index) reflects the date range selected above. "
+    "Trend is a long-run signal: the trailing 8 quarters, independent of "
+    "that date filter, because a slope needs history to be "
     "meaningful. The two can span different periods."
 )
 
 # Screen-specific definitions appended to the shared definitions panel
 # on this tab only (see components.definitions_panel extra_section).
 _AT_RISK_DEFINITIONS = {
-    "heading": "On this screen — at-risk signals",
+    "heading": "On this screen: at-risk signals",
     "intro": (
-        "Every at-risk SKU is scored on two independent axes — its current "
-        "Level and its long-run Trend — then sorted into a Tier."
+        "Every at-risk item is scored on two independent axes (its current "
+        "Level and its long-run Trend), then sorted into a Tier."
     ),
     "items": [
         (
             "Tier",
-            "the priority bucket, by severity: Act Now (red) = below the "
-            "category median and declining, needs immediate attention; Fix or "
+            "the priority bucket, by severity: Act Now (red) = below its "
+            "product line median and declining, needs immediate attention; Fix or "
             "Rationalize (amber) = below the median but stable, improve "
-            "velocity or reconsider distribution; Watchlist (green) = still "
+            "speed or reconsider distribution; Watchlist (green) = still "
             "above the median but the trend is declining, monitor before it "
             "slips.",
         ),
@@ -110,35 +117,40 @@ _AT_RISK_DEFINITIONS = {
         ),
         (
             "Level",
-            "where the SKU's velocity sits right now versus its category "
-            "median, over the selected date range (shown as Indexed SPPD).",
+            "where the item's speed sits right now versus its product line "
+            "median, over the selected date range (shown as the speed index).",
         ),
         (
-            "Indexed SPPD (Idx SPPD)",
-            "the SKU's SPPD ÷ its product line's full-dataset median SPPD. "
-            "1.0 = exactly typical; below 1.0 = slower-selling than its peers, "
-            "above = faster. Fixed across filters.",
+            "Speed index (Speed idx)",
+            "the item's speed ÷ its product line's median speed for Q1 to Q4 2025. "
+            "1.0 = exactly typical; below 1.0 = slower than its peers, "
+            "above = faster. The median stays fixed across filters.",
         ),
         (
             "Trend",
-            "the direction of the SKU's velocity over the trailing 8 quarters "
+            "the direction of the item's speed over the trailing 8 quarters "
             "(rising / flat / declining), independent of the selected date "
-            "range — a slope needs history to be meaningful.",
+            "range: a slope needs history to be meaningful.",
         ),
         (
-            "SPPD",
-            "units sold per carrying store per day (see the metric definitions "
-            "above).",
+            "Units/store/week",
+            "units sold per store per week over the selected period (see the "
+            "metric definitions above).",
         ),
         (
-            "Current $",
-            "the SKU's revenue over the selected period.",
+            "Sales $",
+            "the item's retail scan sales for the period named in the column header.",
+        ),
+        (
+            "Also on",
+            "the other lists this item is on; the note above the tables says why "
+            "that can happen.",
         ),
         (
             "Gap vs Median",
-            "how far the SKU's velocity sits above or below its category "
+            "how far the item's speed sits above or below its product line "
             "median, as a percentage. −6.9% means it sells 6.9% slower than "
-            "the typical SKU in its line.",
+            "the typical item in its line.",
         ),
     ],
 }
@@ -167,8 +179,8 @@ def build_at_risk_data(filters):
     if scan_agg.empty or stores_df.empty:
         return pd.DataFrame(), pd.DataFrame(), {}
 
-    start_q = filters.get("start_quarter", "Q1 2025")
-    end_q = filters.get("end_quarter", "Q4 2025")
+    start_q = filters.get("start_quarter") or DEFAULT_START_QUARTER
+    end_q = filters.get("end_quarter") or DEFAULT_END_QUARTER
     days = days_in_quarter_range(start_q, end_q)
 
     sppd_df = calculate_sppd_from_agg(scan_agg, days)
@@ -186,7 +198,10 @@ def build_at_risk_data(filters):
     quarterly_sppd_df = db.get_quarterly_sppd(trend_filters)
     trend_df = calculate_velocity_trend_from_quarterly(quarterly_sppd_df, n_quarters=8)
 
-    if indexed_df.empty or trend_df.empty:
+    # No trend rows means the query failed or timed out, not that all is well.
+    if trend_df.empty:
+        return pd.DataFrame(), pd.DataFrame(), {"trend_missing": True}
+    if indexed_df.empty:
         return pd.DataFrame(), pd.DataFrame(), {}
 
     scored = calculate_at_risk_score(indexed_df, trend_df)
@@ -211,6 +226,7 @@ def build_at_risk_data(filters):
     dollars = scan_agg[["sku", "total_dollars"]].rename(columns={"total_dollars": "current_dollars"})
     scored = scored.merge(dollars, on="sku", how="left")
     scored["current_dollars"] = scored["current_dollars"].fillna(0)
+    scored["speed_per_week"] = scored["sppd"] * DAYS_PER_WEEK
 
     # Signal label per SKU.
     scored["signal"] = scored["at_risk_tier"].map(
@@ -278,6 +294,7 @@ _COLUMN_DEFS = [
         "field": "tier_label",
         "headerName": "Tier",
         "width": 150,
+        "minWidth": 135,
         "cellStyle": {"function": """
             params.data.at_risk_tier === 'act_now'
                 ? {background: '#fce8e7', color: '#7a0906', fontWeight: 'bold'}
@@ -294,10 +311,10 @@ _COLUMN_DEFS = [
     },
     {
         "field": "indexed_sppd",
-        "headerName": "Idx SPPD",
+        "headerName": "Speed idx",
         "width": 110,
         "valueFormatter": {"function": "d3.format('.2f')(params.value)"},
-        "headerTooltip": "Indexed SPPD (Level): computed over the selected date-range filter.",
+        "headerTooltip": "Speed index (Level): speed versus the product line median, computed over the selected date-range filter.",
     },
     {
         "field": "trend",
@@ -313,30 +330,49 @@ _COLUMN_DEFS = [
         "headerTooltip": "Trend: trailing 8 quarters, independent of the date-range filter.",
     },
     {
-        "field": "sppd",
-        "headerName": "SPPD",
-        "width": 100,
-        "valueFormatter": {"function": "d3.format('.4f')(params.value)"},
-        "headerTooltip": "Sales Per Point of Distribution.",
+        "field": "speed_per_week",
+        "headerName": "Units / store / week",
+        "width": 135,
+        "minWidth": 105,
+        "valueFormatter": {"function": "d3.format('.1f')(params.value)"},
+        "headerTooltip": "Units per store per week over the selected period.",
     },
     {
         "field": "current_dollars",
-        "headerName": "Current $",
-        "width": 130,
+        "headerName": "Sales $",
+        "width": 165,
+        "minWidth": 125,
         "valueFormatter": {"function": "d3.format('$,.0f')(params.value)"},
-        "headerTooltip": "Current dollars over the selected period.",
+        "headerTooltip": "Retail scan dollars over the selected period.",
     },
     {
         "field": "velocity_gap",
         "headerName": "Gap vs Median",
         "width": 130,
         "valueFormatter": {"function": "d3.format('+.1%')(params.value)"},
-        "headerTooltip": "Indexed SPPD gap vs. the category median (1.0).",
+        "headerTooltip": "Speed gap versus the product line median (1.0).",
         # No default column sort: the rows arrive pre-sorted by tier priority
         # (Act Now → Fix or Rationalize → others), worst gap first within each
         # tier. A column sort here would override that and bury the red items.
     },
+    {
+        "field": "also_on",
+        "headerName": "Also on",
+        "width": 120,
+        "minWidth": 100,
+        "tooltipField": "also_on",
+        "headerTooltip": "Other lists this item is on.",
+    },
 ]
+
+
+def column_defs(period):
+    """Grid columns; the dollar column names the period it covers."""
+    return [
+        {**c, "headerName": f"Sales $, {period}", "headerTooltip": f"Retail scan dollars, {period}."}
+        if c["field"] == "current_dollars" else c
+        for c in _COLUMN_DEFS
+    ]
 
 
 # ── Layout ───────────────────────────────────────────────────────
@@ -356,6 +392,7 @@ def layout():
                 WINDOW_NOTE,
                 className="formula-note",
             ),
+            html.P(AT_RISK_COMPARES, className="formula-note"),
             # At-risk section (act now + fix or rationalize).
             html.Div(
                 [
@@ -369,8 +406,8 @@ def layout():
                     ),
                     data_grid(
                         "at-risk-grid",
-                        _COLUMN_DEFS,
-                        aria_label="At-risk items — act now and fix or rationalize",
+                        column_defs(period_label()),
+                        aria_label="At-risk items: act now and fix or rationalize",
                     ),
                 ],
             ),
@@ -387,7 +424,7 @@ def layout():
                         },
                     ),
                     html.P(
-                        "Above category median but velocity declining — monitor before these worsen.",
+                        "Faster than the product line median but slowing: monitor before these worsen.",
                         style={
                             "fontFamily": FONT_SANS,
                             "fontSize": "14px",
@@ -397,8 +434,8 @@ def layout():
                     ),
                     data_grid(
                         "watchlist-grid",
-                        _COLUMN_DEFS,
-                        aria_label="Watchlist — emerging risk items",
+                        column_defs(period_label()),
+                        aria_label="Watchlist: emerging risk items",
                     ),
                 ],
                 id="watchlist-section",
@@ -413,6 +450,7 @@ def layout():
                 SPPD_FORMULA,
                 className="formula-note",
             ),
+            html.P(SPEED_COMPARISON_NOTE, className="formula-note"),
             definitions_panel(extra_section=_AT_RISK_DEFINITIONS),
         ],
     )
@@ -432,11 +470,15 @@ def register_callbacks():
         Output("at-risk-data-store", "data"),
         Output("watchlist-data-store", "data"),
         Output("watchlist-section", "style"),
+        Output("at-risk-grid", "columnDefs"),
+        Output("watchlist-grid", "columnDefs"),
         Input("filter-state", "data"),
     )
     def _update_at_risk_view(filter_json):
         """Recompute at-risk list when filters change."""
         filters = json.loads(filter_json) if filter_json else {}
+        period = period_label(filters)
+        cols = column_defs(period)
 
         try:
             at_risk_df, watchlist_df, summary = build_at_risk_data(filters)
@@ -450,23 +492,38 @@ def register_callbacks():
                 "[]",
                 "[]",
                 {"display": "none"},
+                cols,
+                cols,
             )
 
         if at_risk_df.empty and watchlist_df.empty:
             return (
                 [],
                 [],
-                _empty_message("No at-risk or watchlist items for the current filters."),
+                _empty_message(
+                    "Could not load the 8-quarter trend for these filters, so nothing "
+                    "was checked. Try fewer retailers."
+                    if summary.get("trend_missing")
+                    else "No at-risk or watchlist items for the current filters."
+                ),
                 [],
                 "[]",
                 "[]",
                 {"display": "none"},
+                cols,
+                cols,
             )
+
+        marks, default = also_on(filters, exclude="at_risk")
+        for frame in (at_risk_df, watchlist_df):
+            frame["also_on"] = [marks.get(sku, default) for sku in frame["sku"]]
+            frame["period"] = period
 
         grid_columns = [
             "sku", "product_name", "product_line", "at_risk_tier",
             "tier_label", "signal", "indexed_sppd", "trend",
-            "sppd", "current_dollars", "velocity_gap",
+            "sppd", "speed_per_week", "current_dollars", "velocity_gap",
+            "also_on", "period",
             "door_count", "category_median_sppd", "slope",
             "mean_sppd", "quarters_with_data", "limited_history",
         ]
@@ -480,7 +537,7 @@ def register_callbacks():
         ].to_dict("records") if not watchlist_df.empty else []
 
         # Summary header.
-        summary_children = _build_summary(summary)
+        summary_children = _build_summary(summary, period)
 
         # Annotation.
         annotation = []
@@ -488,10 +545,9 @@ def register_callbacks():
         if total > 0:
             annotation = annotation_callout(
                 f"{fmt_number(summary['act_now_count'])} items need immediate action "
-                f"(below median and declining). "
-                f"{fmt_number(summary['fix_or_rationalize_count'])} are below median "
-                f"but stable — candidates for velocity improvement or distribution "
-                f"rationalization."
+                f"(slower than their product line and declining). "
+                f"{fmt_number(summary['fix_or_rationalize_count'])} are slower than their "
+                f"product line but stable: candidates for a speed fix or fewer stores."
             )
 
         # Show watchlist section only if there are watchlist items.
@@ -505,6 +561,8 @@ def register_callbacks():
             json.dumps(at_risk_rows),
             json.dumps(watchlist_rows),
             watchlist_style,
+            cols,
+            cols,
         )
 
     @callback(
@@ -543,25 +601,26 @@ def register_callbacks():
             {"label": "Tier", "value": tier_label},
             {"label": "Signal", "value": signal},
             {"label": "", "value": ""},
-            {"label": "SPPD", "value": f"{sppd:.4f}"},
-            {"label": "Category Median SPPD", "value": f"{category_median:.4f}" if category_median else "N/A"},
-            {"label": "Indexed SPPD", "value": f"{indexed_sppd:.2f}"},
+            {"label": "Units per store per week", "value": fmt_speed(sppd)},
+            {"label": "Product line median, units per store per week", "value": fmt_speed(category_median) if category_median else "N/A"},
+            {"label": "Speed index", "value": f"{indexed_sppd:.2f}"},
             {"label": "Gap vs Median", "value": f"{velocity_gap:+.1%}"},
             {"label": "", "value": ""},
             {"label": "Trend Direction", "value": trend.capitalize()},
             {"label": "Quarters Analyzed", "value": f"{quarters}" + (" (limited)" if limited else "")},
             {"label": "Current Doors", "value": fmt_number(door_count)},
-            {"label": "Current $ (selected period)", "value": fmt_dollars(current_dollars)},
+            {"label": f"Retail scan sales, {selected.get('period', 'selected period')}", "value": fmt_dollars(current_dollars)},
+            {"label": "Also on", "value": selected.get("also_on") or "No other list"},
         ]
 
         return dark_callout_card(
             title=product_name,
-            subtitle=f"{product_line} — {sku}",
+            subtitle=f"{product_line}, {sku}",
             rows=detail_rows,
         )
 
 
-def _build_summary(summary):
+def _build_summary(summary, period=None):
     """Build the summary header with tier counts."""
     act_now = summary.get("act_now_count", 0)
     fix_or_rat = summary.get("fix_or_rationalize_count", 0)
@@ -589,7 +648,7 @@ def _build_summary(summary):
                         },
                     ),
                     html.Span(
-                        f" representing {fmt_dollars(total_dollars)} in revenue (selected period)",
+                        f" with {fmt_dollars(total_dollars)} in retail scan sales, {period or period_label()}",
                         style={
                             "fontFamily": FONT_SANS,
                             "fontSize": "15px",
