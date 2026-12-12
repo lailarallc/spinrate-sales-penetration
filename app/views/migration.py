@@ -17,7 +17,7 @@ logger = logging.getLogger(__name__)
 
 from app.app import app
 from app.calculations import DAYS_PER_WEEK, calculate_acv_pct, calculate_sppd_from_agg, classify_quadrant, days_in_quarter_range
-from app.charts import CHART_CONFIG, economist_layout
+from app.charts import CHART_CONFIG, economist_layout, quadrant_corner_labels
 from app.components import dark_callout_card, definitions_panel
 from app.constants import (
     CANVAS,
@@ -218,30 +218,7 @@ def _build_migration_df(p1_df, p2_df):
 
 def _quadrant_annotations():
     """Return the standard 4 quadrant corner label annotations."""
-    # Muted subtitle text, not DISABLED (London-70) -- these labels are
-    # always visible, never a disabled UI state.
-    return [
-        dict(
-            x=0.75, y=0.92, xref="paper", yref="paper",
-            text=QUADRANT_LABELS["star"], showarrow=False,
-            font=dict(family=FONT_SANS, size=13, color=TEXT_SECONDARY),
-        ),
-        dict(
-            x=0.25, y=0.92, xref="paper", yref="paper",
-            text=QUADRANT_LABELS["hidden_gem"], showarrow=False,
-            font=dict(family=FONT_SANS, size=13, color=TEXT_SECONDARY),
-        ),
-        dict(
-            x=0.75, y=0.08, xref="paper", yref="paper",
-            text=QUADRANT_LABELS["wide_but_dead"], showarrow=False,
-            font=dict(family=FONT_SANS, size=13, color=TEXT_SECONDARY),
-        ),
-        dict(
-            x=0.25, y=0.08, xref="paper", yref="paper",
-            text=QUADRANT_LABELS["question_mark"], showarrow=False,
-            font=dict(family=FONT_SANS, size=13, color=TEXT_SECONDARY),
-        ),
-    ]
+    return quadrant_corner_labels()
 
 
 def _dividing_line_shapes(median_sppd, median_acv):
@@ -454,7 +431,8 @@ def build_arrow_overlay(migration_df, q1_label, q2_label,
     x_vals = pd.concat([migration_df["acv_pct_p1"], migration_df["acv_pct_p2"]])
     x_max = x_vals.max() if not x_vals.empty else 1.0
 
-    all_annotations = _quadrant_annotations() + arrow_annotations
+    # Corner labels last, so they draw above the migration arrows.
+    all_annotations = arrow_annotations + _quadrant_annotations()
 
     layout_dict = economist_layout(
         title=dict(
