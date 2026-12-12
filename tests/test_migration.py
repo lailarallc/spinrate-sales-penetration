@@ -285,6 +285,18 @@ class TestArrowOverlay:
         trace_names = [t.name for t in fig.data if t.name]
         assert any("Q3 2025" in name for name in trace_names)
 
+    def test_corner_labels_drawn_above_arrows(self, two_period_metrics):
+        """Quadrant names come after the arrows, so they draw on top of them
+        (owner ruling 2026-12-12: an unreadable label fails)."""
+        _, _, migration_df = two_period_metrics
+        fig = build_arrow_overlay(migration_df, "Q3 2025", "Q4 2025")
+        anns = list(fig.layout.annotations)
+        names = set(QUADRANT_LABELS.values())
+        label_idx = [i for i, a in enumerate(anns) if a.text in names and not a.showarrow]
+        arrow_idx = [i for i, a in enumerate(anns) if getattr(a, "axref", None) == "x"]
+        assert len(label_idx) == 4
+        assert not arrow_idx or min(label_idx) > max(arrow_idx)
+
     def test_favorable_arrow_drawn(self, two_period_metrics):
         """SKU moving to a better quadrant should get an arrow annotation."""
         _, _, migration_df = two_period_metrics

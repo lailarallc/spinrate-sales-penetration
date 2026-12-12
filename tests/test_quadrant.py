@@ -648,3 +648,20 @@ class TestIndexedSPPDToggle:
 
         # Y-axis label should mention "Indexed".
         assert "Indexed" in fig.layout.yaxis.title.text
+
+
+class TestCornerLabelsReadable:
+    """Owner ruling 2026-12-12: an unreadable label fails at any width."""
+
+    def test_labels_sit_outside_plot_corners_anchored_inward(self):
+        from app.charts import quadrant_corner_labels
+
+        for a in quadrant_corner_labels():
+            # At an edge, anchored inward: never past the chart.
+            assert (a["x"], a["xanchor"]) in ((0.0, "left"), (1.0, "right"))
+            # Outside the plot area: above its top edge or below its bottom
+            # edge, where no marker or median line can sit under the name.
+            assert (a["y"], a["yanchor"]) in ((1.0, "bottom"), (0.0, "top"))
+            assert (a["yshift"] > 0) == (a["y"] == 1.0)
+        corners = {(a["x"], a["y"]) for a in quadrant_corner_labels()}
+        assert len(corners) == 4

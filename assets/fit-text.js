@@ -11,8 +11,9 @@
  * 2. Quadrant corner labels (paper-positioned annotations without arrows)
  *    that overlap each other or run past the chart: pin the left-hand ones
  *    to the left edge and the right-hand ones to the right edge.
- * 3. A bottom legend that wraps to more rows and runs into the x-axis title:
- *    move it below the title and grow the bottom margin to match.
+ * 3. A bottom legend that runs into the x-axis title row (the axis title and
+ *    the quadrant names set under the plot): move it below that row and
+ *    grow the bottom margin to match.
  *
  * Where everything already fits (desktop widths) nothing changes. A new
  * figure (new filter) brings the server's title and labels back; on a
@@ -101,21 +102,27 @@
             });
         }
 
-        // 3. Legend against the x-axis title.
+        // 3. Legend against the x-axis title row (the "ACV%" title and any
+        // label set under the plot, such as the bottom quadrant names).
         var leg = gd.querySelector(".legend");
-        var xt = gd.querySelector(".g-xtitle .xtitle");
         var size = gd._fullLayout._size;
         var fl = gd._fullLayout.legend;
-        if (leg && xt && size && fl && typeof fl.y === "number" && fl.y < 0) {
-            // Compare the title with what each legend entry draws (its text
-            // and symbol), not the legend's or an entry's box, which span
-            // empty space too (entries have a fixed width).
-            var xb = box(xt);
-            var hit = [].slice.call(leg.querySelectorAll(".legendtext, .legendpoints")).map(box)
-                .filter(function (b) { return overlaps(b, xb); });
+        if (leg && size && fl && typeof fl.y === "number" && fl.y < 0) {
+            var plotBottom = R.top + size.t + size.h;
+            var row = [].slice.call(gd.querySelectorAll(".g-xtitle .xtitle, .annotation .annotation-text-g"))
+                .map(box)
+                .filter(function (b) { return b.width > 0 && b.top >= plotBottom - 1; });
+            // Compare with what each legend entry draws (its text and
+            // symbol), not the legend's or an entry's box, which span empty
+            // space too (entries have a fixed width).
+            var items = [].slice.call(leg.querySelectorAll(".legendtext, .legendpoints")).map(box);
+            var hit = row.filter(function (r) {
+                return items.some(function (b) { return overlaps(b, r); });
+            });
             if (hit.length) {
                 var lb = box(leg);
-                var dy = Math.ceil(xb.bottom + 6 - lb.top);
+                var rowBottom = Math.max.apply(null, row.map(function (r) { return r.bottom; }));
+                var dy = Math.ceil(rowBottom + 6 - lb.top);
                 var below = -fl.y * size.h + dy;  // legend top, px under the plot
                 update["margin.b"] = gd._fullLayout.margin.b + dy;
                 update["legend.y"] = -below / (size.h - dy);

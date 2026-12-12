@@ -29,7 +29,7 @@ from app.calculations import (
     DAYS_PER_WEEK,
     period_label,
 )
-from app.charts import CHART_CONFIG, economist_layout
+from app.charts import CHART_CONFIG, economist_layout, quadrant_corner_labels
 from app.components import dark_callout_card, definitions_panel
 from app.constants import (
     CANVAS,
@@ -313,58 +313,8 @@ def _build_quadrant_figure(chart_df, median_sppd, median_acv, indexed_mode=False
         line=dict(dash="dash", color=REFERENCE, width=2),
     )
 
-    # Quadrant corner labels positioned in paper coordinates (0-1 range)
-    # so they're robust regardless of data range.
-    quadrant_annotations = [
-        # Stars — top-right
-        dict(
-            x=0.75,
-            y=0.92,
-            xref="paper",
-            yref="paper",
-            text=QUADRANT_LABELS["star"],
-            showarrow=False,
-            # Muted subtitle text, not DISABLED (London-70) -- these labels
-            # are always visible, never a disabled UI state.
-            font=dict(family=FONT_SANS, size=13, color=TEXT_SECONDARY),
-        ),
-        # Hidden Gems — top-left
-        dict(
-            x=0.25,
-            y=0.92,
-            xref="paper",
-            yref="paper",
-            text=QUADRANT_LABELS["hidden_gem"],
-            showarrow=False,
-            # Muted subtitle text, not DISABLED (London-70) -- these labels
-            # are always visible, never a disabled UI state.
-            font=dict(family=FONT_SANS, size=13, color=TEXT_SECONDARY),
-        ),
-        # Wide but Dead — bottom-right
-        dict(
-            x=0.75,
-            y=0.08,
-            xref="paper",
-            yref="paper",
-            text=QUADRANT_LABELS["wide_but_dead"],
-            showarrow=False,
-            # Muted subtitle text, not DISABLED (London-70) -- these labels
-            # are always visible, never a disabled UI state.
-            font=dict(family=FONT_SANS, size=13, color=TEXT_SECONDARY),
-        ),
-        # Question Marks — bottom-left
-        dict(
-            x=0.25,
-            y=0.08,
-            xref="paper",
-            yref="paper",
-            text=QUADRANT_LABELS["question_mark"],
-            showarrow=False,
-            # Muted subtitle text, not DISABLED (London-70) -- these labels
-            # are always visible, never a disabled UI state.
-            font=dict(family=FONT_SANS, size=13, color=TEXT_SECONDARY),
-        ),
-    ]
+    # Quadrant names, one per corner of the plot area (app.charts).
+    quadrant_annotations = quadrant_corner_labels()
 
     x_max = chart_df["acv_pct"].max() if not chart_df.empty else 1.0
 
