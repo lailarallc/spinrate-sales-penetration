@@ -398,7 +398,7 @@ class TestArrowOverlay:
         plotted_p2 = {
             row[0]
             for t in fig.data
-            if t.name and "prior" not in t.name and t.customdata is not None
+            if t.name and t.name.strip() in {"Favorable", "Unfavorable", "Lateral"}
             for row in t.customdata
         }
         assert plotted_p2 == set(migration_df["sku"])
