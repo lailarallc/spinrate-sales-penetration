@@ -369,6 +369,40 @@ class TestArrowOverlay:
         fig = build_arrow_overlay(migration_df, "Q3 2025", "Q4 2025")
         assert fig.layout.legend.itemsizing == "constant"
 
+    def test_every_mover_keeps_its_period_two_dot_past_the_arrow_cap(self):
+        """With more movers than _MAX_ARROWS, only the top movers get arrows,
+        but every mover must still be plotted at its Period 2 position.
+        Movers past the cap used to vanish from the chart, leaving only
+        their ghost Period 1 dot."""
+        n = _MAX_ARROWS + 3
+        p1 = pd.DataFrame({
+            "sku": [f"SKU-{i:03d}" for i in range(n)],
+            "sppd": [1.0 + i for i in range(n)],
+            "acv_pct": [0.2] * n,
+            "quadrant": [QUADRANT_LABELS["question_mark"]] * n,
+            "product_name": [f"Item {i}" for i in range(n)],
+            "product_line": ["Line"] * n,
+            "total_dollars": [100.0] * n,
+            "door_count": [10] * n,
+        })
+        p2 = p1.copy()
+        p2["acv_pct"] = 0.8
+        p2["quadrant"] = QUADRANT_LABELS["wide_but_dead"]
+        migration_df = _build_migration_df(p1, p2)
+        assert migration_df["moved"].all()
+
+        fig = build_arrow_overlay(migration_df, "Q3 2025", "Q4 2025")
+
+        arrows = [a for a in fig.layout.annotations if getattr(a, "axref", None) == "x"]
+        assert len(arrows) == _MAX_ARROWS
+        plotted_p2 = {
+            row[0]
+            for t in fig.data
+            if t.name and "prior" not in t.name and t.customdata is not None
+            for row in t.customdata
+        }
+        assert plotted_p2 == set(migration_df["sku"])
+
 
 # ── Side-by-side ─────────────────────────────────────────────────────
 

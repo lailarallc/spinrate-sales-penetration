@@ -271,9 +271,10 @@ def build_arrow_overlay(migration_df, q1_label, q2_label,
     movers = migration_df[migration_df["moved"]].copy()
     stayers = migration_df[~migration_df["moved"]].copy()
 
-    # Top movers by magnitude (limit arrows to _MAX_ARROWS).
+    # Arrows are limited to the top movers by magnitude; every mover still
+    # gets its Period 2 dot, so no SKU drops off the chart when there are
+    # more than _MAX_ARROWS of them.
     top_movers = movers.nlargest(_MAX_ARROWS, "magnitude") if len(movers) > _MAX_ARROWS else movers
-    remaining_movers = movers[~movers["sku"].isin(top_movers["sku"])] if len(movers) > _MAX_ARROWS else pd.DataFrame()
 
     # Ghost dots: Period 1 positions (all SKUs).
     fig.add_trace(go.Scatter(
@@ -327,7 +328,7 @@ def build_arrow_overlay(migration_df, q1_label, q2_label,
         ))
 
     # Solid dots: Period 2 positions for movers -- favorable.
-    favorable = top_movers[top_movers["rank_delta"] > 0]
+    favorable = movers[movers["rank_delta"] > 0]
     if not favorable.empty:
         fig.add_trace(go.Scatter(
             x=favorable["acv_pct_p2"].tolist(),
@@ -354,7 +355,7 @@ def build_arrow_overlay(migration_df, q1_label, q2_label,
         ))
 
     # Solid dots: Period 2 positions for movers -- unfavorable.
-    unfavorable = top_movers[top_movers["rank_delta"] < 0]
+    unfavorable = movers[movers["rank_delta"] < 0]
     if not unfavorable.empty:
         fig.add_trace(go.Scatter(
             x=unfavorable["acv_pct_p2"].tolist(),
@@ -381,7 +382,7 @@ def build_arrow_overlay(migration_df, q1_label, q2_label,
         ))
 
     # Lateral movers (rank_delta == 0 but still moved quadrant).
-    lateral = top_movers[top_movers["rank_delta"] == 0]
+    lateral = movers[movers["rank_delta"] == 0]
     if not lateral.empty:
         fig.add_trace(go.Scatter(
             x=lateral["acv_pct_p2"].tolist(),
