@@ -2,6 +2,11 @@
 
 *What didn't work and why, so we don't repeat it.*
 
+### 2026-12-16: First retry fix only retried once
+- **What happened:** The first version of the dead-connection fix retried a single time. Three code reviewers noted a restart kills all five pooled connections, so the retry could draw another dead one.
+- **Fix:** Retry up to pool size plus one (`01b0701`), with a test for a fully stale pool.
+- **Lesson:** A retry for a pooled resource must outlast the pool, not one bad item.
+
 ### 2026-12-03: A false sentence about the data went live
 - **What happened:** The new Expansion note said no item gained stores from 2023 to 2025. In fact all 50 gained reach from Q1 to Q2 2023, and there were 8 small gains in 2025.
 - **Root cause:** The sentence was published without testing it against every quarter. The Migration tab already carried a similar false note (store changes end 2024-11-10).
