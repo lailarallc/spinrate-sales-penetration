@@ -31,6 +31,9 @@ logger = logging.getLogger(__name__)
 _pool = None
 _pool_lock = threading.Lock()
 
+# Largest number of pooled connections; also bounds the dead-connection retry.
+_POOL_MAXCONN = 5
+
 # Query timeout in milliseconds (30 seconds).
 _QUERY_TIMEOUT_MS = 30_000
 
@@ -59,7 +62,7 @@ def _get_pool():
         try:
             _pool = pool.ThreadedConnectionPool(
                 minconn=1,
-                maxconn=5,
+                maxconn=_POOL_MAXCONN,
                 dsn=database_url,
                 options=f"-c statement_timeout={_QUERY_TIMEOUT_MS} -c search_path=public_marts,public",
             )
@@ -79,15 +82,21 @@ def _execute_query(sql, params=None):
 
     A pooled connection the server has already closed (idle drop, DB
     restart, machine resume) fails on first use. That connection is
-    discarded and the query is retried once on a fresh one, so a stale
-    pool does not turn the first page load into a blank one.
+    discarded and the query retried. A DB restart kills every idle pooled
+    connection at once, so it retries up to _POOL_MAXCONN times: each dead
+    connection is closed, and once the idle ones are gone the pool opens a
+    new one. A stale pool therefore does not blank the first page load.
     """
     p = _get_pool()
-    for attempt in (1, 2):
+    attempts = _POOL_MAXCONN + 1
+    for attempt in range(1, attempts + 1):
         try:
             conn = p.getconn()
         except pool.PoolError:
             logger.error("Connection pool exhausted, returning empty DataFrame")
+            return pd.DataFrame()
+        except (psycopg2.OperationalError, psycopg2.InterfaceError) as exc:
+            logger.error("Could not open a database connection: %s", exc)
             return pd.DataFrame()
         try:
             with conn.cursor() as cur:
@@ -109,8 +118,8 @@ def _execute_query(sql, params=None):
         except (psycopg2.OperationalError, psycopg2.InterfaceError) as exc:
             p.putconn(conn, close=True)
             conn = None
-            if attempt == 1:
-                logger.warning("Database connection failed, retrying once: %s", exc)
+            if attempt < attempts:
+                logger.warning("Database connection failed, retrying: %s", exc)
                 continue
             logger.error("Database connection failed: %s", exc)
             return pd.DataFrame()
@@ -121,7 +130,6 @@ def _execute_query(sql, params=None):
         finally:
             if conn is not None:
                 p.putconn(conn)
-    return pd.DataFrame()
 
 
 # ── Result cache ────────────────────────────────────────────────────
