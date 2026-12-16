@@ -13,6 +13,7 @@ actually issued, so they run without a live Postgres connection.
 from unittest.mock import patch
 
 import pandas as pd
+import psycopg2
 import pytest
 
 from app import db
@@ -115,3 +116,72 @@ class TestGetScanDataAggDateRouting:
         assert "sd.week_ending >= %s" in sql
         assert "sd.week_ending <= %s" in sql
         assert params == ["2025-04-01", "2025-06-30", "Walmart"]
+
+
+# ── Dropped-connection retry ─────────────────────────────────────────
+
+
+class _FakeCursor:
+    def __init__(self, conn):
+        self._conn = conn
+        self.description = [("x",)]
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        return False
+
+    def execute(self, sql, params):
+        if self._conn.dead:
+            raise psycopg2.OperationalError("server closed the connection unexpectedly")
+
+    def fetchall(self):
+        return [(1,)]
+
+
+class _FakeConn:
+    def __init__(self, dead):
+        self.dead = dead
+
+    def cursor(self):
+        return _FakeCursor(self)
+
+    def rollback(self):
+        pass
+
+
+class _FakePool:
+    """Hands out connections in order; records how each was returned."""
+
+    def __init__(self, conns):
+        self._conns = list(conns)
+        self.returned = []
+
+    def getconn(self):
+        return self._conns.pop(0)
+
+    def putconn(self, conn, close=False):
+        self.returned.append((conn, close))
+
+
+class TestExecuteQueryRetry:
+    """A stale pooled connection must not blank the first page load."""
+
+    def test_stale_connection_is_discarded_and_query_retried(self):
+        stale, fresh = _FakeConn(dead=True), _FakeConn(dead=False)
+        fake = _FakePool([stale, fresh])
+        with patch("app.db._get_pool", return_value=fake):
+            df = db._execute_query("SELECT 1")
+
+        assert df["x"].tolist() == [1]
+        assert fake.returned == [(stale, True), (fresh, False)]
+
+    def test_gives_up_after_one_retry(self):
+        a, b = _FakeConn(dead=True), _FakeConn(dead=True)
+        fake = _FakePool([a, b])
+        with patch("app.db._get_pool", return_value=fake):
+            df = db._execute_query("SELECT 1")
+
+        assert df.empty
+        assert fake.returned == [(a, True), (b, True)]

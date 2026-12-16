@@ -76,40 +76,52 @@ def _execute_query(sql, params=None):
 
     Handles connection checkout/return and converts psycopg2 timeouts
     into a graceful empty DataFrame with a logged warning.
+
+    A pooled connection the server has already closed (idle drop, DB
+    restart, machine resume) fails on first use. That connection is
+    discarded and the query is retried once on a fresh one, so a stale
+    pool does not turn the first page load into a blank one.
     """
     p = _get_pool()
-    try:
-        conn = p.getconn()
-    except pool.PoolError:
-        logger.error("Connection pool exhausted, returning empty DataFrame")
-        return pd.DataFrame()
-    try:
-        with conn.cursor() as cur:
-            cur.execute(sql, params or ())
-            cols = [desc[0] for desc in cur.description]
-            rows = cur.fetchall()
-        df = pd.DataFrame(rows, columns=cols)
-        for col in df.columns:
-            if df[col].dtype == object and len(df) > 0:
-                if isinstance(df[col].iloc[0], Decimal):
-                    df[col] = df[col].astype(float)
-        return df
-    except psycopg2.extensions.QueryCanceledError:
-        conn.rollback()
-        logger.warning("Query timed out after %d ms, returning empty DataFrame", _QUERY_TIMEOUT_MS)
-        return pd.DataFrame()
-    except (psycopg2.OperationalError, psycopg2.InterfaceError) as exc:
-        logger.error("Database connection failed: %s", exc)
-        p.putconn(conn, close=True)
-        conn = None
-        return pd.DataFrame()
-    except psycopg2.Error as exc:
-        conn.rollback()
-        logger.error("Database query failed: %s", exc)
-        return pd.DataFrame()
-    finally:
-        if conn is not None:
-            p.putconn(conn)
+    for attempt in (1, 2):
+        try:
+            conn = p.getconn()
+        except pool.PoolError:
+            logger.error("Connection pool exhausted, returning empty DataFrame")
+            return pd.DataFrame()
+        try:
+            with conn.cursor() as cur:
+                cur.execute(sql, params or ())
+                cols = [desc[0] for desc in cur.description]
+                rows = cur.fetchall()
+            df = pd.DataFrame(rows, columns=cols)
+            for col in df.columns:
+                if df[col].dtype == object and len(df) > 0:
+                    if isinstance(df[col].iloc[0], Decimal):
+                        df[col] = df[col].astype(float)
+            return df
+        except psycopg2.extensions.QueryCanceledError:
+            conn.rollback()
+            logger.warning(
+                "Query timed out after %d ms, returning empty DataFrame", _QUERY_TIMEOUT_MS
+            )
+            return pd.DataFrame()
+        except (psycopg2.OperationalError, psycopg2.InterfaceError) as exc:
+            p.putconn(conn, close=True)
+            conn = None
+            if attempt == 1:
+                logger.warning("Database connection failed, retrying once: %s", exc)
+                continue
+            logger.error("Database connection failed: %s", exc)
+            return pd.DataFrame()
+        except psycopg2.Error as exc:
+            conn.rollback()
+            logger.error("Database query failed: %s", exc)
+            return pd.DataFrame()
+        finally:
+            if conn is not None:
+                p.putconn(conn)
+    return pd.DataFrame()
 
 
 # ── Result cache ────────────────────────────────────────────────────
