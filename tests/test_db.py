@@ -177,11 +177,37 @@ class TestExecuteQueryRetry:
         assert df["x"].tolist() == [1]
         assert fake.returned == [(stale, True), (fresh, False)]
 
-    def test_gives_up_after_one_retry(self):
-        a, b = _FakeConn(dead=True), _FakeConn(dead=True)
-        fake = _FakePool([a, b])
+    def test_every_stale_idle_connection_is_flushed_before_giving_up(self):
+        """A DB restart kills all idle pooled connections at once."""
+        dead = [_FakeConn(dead=True) for _ in range(db._POOL_MAXCONN)]
+        fresh = _FakeConn(dead=False)
+        fake = _FakePool([*dead, fresh])
+        with patch("app.db._get_pool", return_value=fake):
+            df = db._execute_query("SELECT 1")
+
+        assert df["x"].tolist() == [1]
+        assert fake.returned == [*[(c, True) for c in dead], (fresh, False)]
+
+    def test_gives_up_when_the_database_stays_unreachable(self):
+        dead = [_FakeConn(dead=True) for _ in range(db._POOL_MAXCONN + 1)]
+        fake = _FakePool(dead)
         with patch("app.db._get_pool", return_value=fake):
             df = db._execute_query("SELECT 1")
 
         assert df.empty
-        assert fake.returned == [(a, True), (b, True)]
+        assert fake.returned == [(c, True) for c in dead]
+
+    def test_query_timeout_is_not_retried(self):
+        """QueryCanceledError subclasses OperationalError; it must not retry."""
+        conn = _FakeConn(dead=False)
+        fake = _FakePool([conn, _FakeConn(dead=False)])
+
+        def _cancel(sql, params):
+            raise psycopg2.extensions.QueryCanceledError("statement timeout")
+
+        with patch("app.db._get_pool", return_value=fake), \
+                patch.object(_FakeCursor, "execute", side_effect=_cancel, autospec=False):
+            df = db._execute_query("SELECT 1")
+
+        assert df.empty
+        assert fake.returned == [(conn, False)]
