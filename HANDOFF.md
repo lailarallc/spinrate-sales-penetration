@@ -1,5 +1,21 @@
 # Handoff — Spinrate Sales Penetration
 
+## 2026-12-16 (/improve batch)
+
+**Branch:** `claude/improve-2026-12-16`, worktree `C:\Users\mssha\projects\published\spinrate-sales-penetration-improve-2026-12-16`. Local commits only; not pushed, not merged, not deployed. Merging to main deploys to Fly, so it needs Shawn's "merge it".
+
+**Did:** Migration arrow overlay keeps every mover's Period-2 dot past the 10-arrow cap. `_execute_query` flushes dead pooled connections and retries (fixes the blank load after a dropped DB connection). New `tests.yml` runs the full suite in CI. PLAN's stale "fix is not written" block closed.
+
+**State:** 366 tests pass locally (361 baseline + 5 new). Golden 6, client-mode 8, drift gate clean.
+
+**Needs you:**
+1. Gate `fly-deploy.yml` on the test suite (recommend: yes, add `needs:` on a test job).
+2. Migration default window shows almost no movement (no 2025 deauthorizations). Recommend extending deauths into 2025 in the seed (canon change protocol).
+3. README "~$25M" brand wording (still open from 2026-12-03).
+4. Shared checkout `published/spinrate-sales-penetration` is on `main`, 10 commits behind origin; local branches `client-mode-2026-08`, `u19-bootstrap` left alone.
+
+**Next:** Owner review of the branch; then `/ce:compound`; next /improve 2027-03-16.
+
 ## 2026-12-03 13:26
 
 **Started from:** A brief listing wrong speeds, unbelievable Expansion dollars, lists that seemed to contradict each other, and missing notices.

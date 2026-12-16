@@ -1,7 +1,7 @@
 # Plan — Spinrate Sales Penetration
 
 **Tier:** Heavy
-**Status:** Loading state + Performance Fix D deployed to production, prod outage (stale DB credential) fixed and verified live. `docs/AUDIT-2026-07-01.md` fully resolved across two concurrent sessions: Basic Auth added then reverted, Indexed SPPD benchmark fixed, quadrant median consistency, at-risk Level/Trend disclosure, ACV% clamp, quarter validation, test hardening, dependency pinning — plus (2026-07-02) the quadrant legend clipping bug root-caused and fixed (custom HTML/CSS legend replacing Plotly's native SVG legend), all chart legends standardized to bottom placement, and a shared `data_grid()` component rolled out to all three tables (no pagination, autosized columns, compact, full-width). 181 tests. Deployed and live. Compound pass pending.
+**Status:** 2026-12-16 /improve pass on branch `claude/improve-2026-12-16` (local, not merged). Earlier: loading state + Performance Fix D deployed to production, prod outage (stale DB credential) fixed and verified live. `docs/AUDIT-2026-07-01.md` fully resolved across two concurrent sessions: Basic Auth added then reverted, Indexed SPPD benchmark fixed, quadrant median consistency, at-risk Level/Trend disclosure, ACV% clamp, quarter validation, test hardening, dependency pinning — plus (2026-07-02) the quadrant legend clipping bug root-caused and fixed (custom HTML/CSS legend replacing Plotly's native SVG legend), all chart legends standardized to bottom placement, and a shared `data_grid()` component rolled out to all three tables (no pagination, autosized columns, compact, full-width). 181 tests. Deployed and live. Compound pass pending.
 
 ## Goal (2026-06-15)
 
@@ -39,14 +39,14 @@ Loading state + audit remediation shipped. Run `/ce:compound`.
 - [x] Speed fix, Expansion ranking, list notes, labels, corrected notes: live 2026-12-03 (`d3db1eb`)
 - [ ] `/ce:compound`
 
-### Un-pinned defect — tests are waiting, fix is not written
+### Un-pinned defect (FIXED 2026-07-28, see next section; kept for history)
 
 Added 2026-07-28 by the FIX-LIST cross-repo test sweep. Strict-xfail tests
 assert the corrected behaviour, so the suite fails loudly the moment the fix
 lands and the marker has to come off. Do not remove a marker without doing the
 fix.
 
-- [ ] **Migration's two periods get identical distribution.** `app/db.py:316` —
+- [x] **Migration's two periods get identical distribution.** (Fixed 2026-07-28; no xfail markers remain.) `app/db.py:316` —
       `get_distribution()` builds its WHERE clause from `retailers` and
       `region` only and hardcodes `fd.is_active = TRUE`. It selects
       `authorized_date` and `deauthorized_date` (`:332-333`) and never
@@ -146,6 +146,28 @@ Still open, unrelated to the above:
       Separate [High]; the distribution window is a precondition for it, not a
       substitute.
 
+## Improvement arc — 2026-12-16 (/improve batch, scheduled review)
+
+**Goal:** Improvement pass: fix the Migration chart dropping movers, stop a stale DB pool from blanking the page, and get the full test suite into CI.
+
+**Why this arc, why now:** Scheduled /improve (due 2026-12-22, run in the 2026-12-16 batch). No owner interview; owner concerns taken from HANDOFF 2026-12-03 "Next" and the 2026-09-23 audit. Audit found: arrow overlay dropped Period-2 dots for movers past the 10-arrow cap; a dropped DB connection returned an empty frame (the "blank load after a dropped DB connection" item); only 14 of 361 tests ran in CI; PLAN still listed the Migration window bug as unfixed.
+
+**Tasks:**
+- [x] Plot every mover's Period-2 dot; keep arrows capped (`aff6c87`, test `da1970c`)
+- [x] Retry a query on a dead pooled connection, up to pool size + 1; catch getconn() connection errors (`023b947`, `01b0701`)
+- [x] Add `.github/workflows/tests.yml` running the full suite (`e962c02`, `530658d`)
+- [x] Mark the Migration distribution-window defect fixed in PLAN
+
+**Out of scope (deferred):**
+- Gate `fly-deploy.yml` on tests: changes the production deploy path; owner call (Needs you).
+- Migration default window shows almost no movement (no 2025 deauthorizations): canon/data or default-window change; owner call (already open below).
+- Inner join at `app/views/migration.py` `_build_migration_df` drops SKU-level entries/exits: Sankey redesign, bigger than this pass; demo data has all 50 SKUs in both periods so no demo impact.
+- Ruff: 203 style findings (116 line-length, 32 unused imports); not in CI, pure churn.
+- README "~$25M" brand wording: owner call (figure/story).
+- `/ce:compound` still open.
+
+**Definition of done:** `test_every_mover_keeps_its_period_two_dot_past_the_arrow_cap` passes and fails without the fix; `TestExecuteQueryRetry` (5 tests) passes and the first two fail without the fix; full suite 366 pass locally; tests.yml present.
+
 ## Improvement History
 
 ### 2026-09-23 — Audit (health check only)
@@ -153,3 +175,10 @@ Still open, unrelated to the above:
 - **Top concerns:** The Migration tab still fails its premise at the shipped default window (Q1-Q4 2025 has no deauthorizations, so almost nothing moves) and the inner join at `app/views/migration.py:186` still drops entries/exits. `fly-deploy.yml` deploys every push to main with no test gate, and the full 216-test suite never runs in CI (only golden + client-mode). PLAN.md and HANDOFF.md are stale: the "Un-pinned defect — fix is not written" block is still unchecked though the fix is on origin/main (`app/db.py:331`), and HANDOFF's last entry is 2026-07-02. Local: 216 tests pass; last 4 CI workflows green (2026-09-05). Manual security/code/data pass replaced the automated reviews.
 - **Action taken:** Audit only — no fixes this session
 - **Next review:** 2026-12-22
+
+### 2026-12-16 — Improvement pass
+- **Trigger:** scheduled review (/improve batch 2026-12-16)
+- **What was reviewed:** code (db, migration, views), tests, CI workflows, workflow files, secrets history (gitleaks), ce-code-review (5 reviewers), manual security and data pass
+- **What was fixed:** Migration movers past the arrow cap kept on the chart; dead pooled connections flushed and retried instead of blanking the page; full test suite in CI (read-only token, 15-min timeout); stale PLAN defect block closed
+- **Deferred:** deploy gate on tests (owner), Migration default window (owner, canon), entries/exits join (bigger redesign), ruff style debt, README brand wording (owner)
+- **Next review:** 2027-03-16

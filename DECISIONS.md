@@ -2,6 +2,22 @@
 
 *Durable choices with rationale. Updated as decisions are made.*
 
+### 2026-12-16: `_execute_query` retries dead connections up to the pool size plus one
+- **Why:** A DB restart or machine resume kills every idle pooled connection at once. One retry could draw a second dead one and still blank the page.
+- **Scope:** `app/db.py` `_execute_query`, the only query path. Retried: OperationalError/InterfaceError on execute. Not retried: QueryCanceledError (timeout), other psycopg2.Error, PoolError. getconn() connection errors return an empty frame.
+- **Do not:** Route a write through `_execute_query`; the retry would replay it.
+
+### 2026-12-16: Migration arrow overlay plots every mover; only arrows are capped
+- **Why:** Movers past `_MAX_ARROWS` vanished from the Period-2 view.
+- **Scope:** `build_arrow_overlay` Favorable, Unfavorable and Lateral dot traces all read `movers`; only the arrow loop reads `top_movers`.
+
+### 2026-12-16: Full suite runs in its own CI workflow; deploy not gated (safe default for owner)
+- **Why:** Only 14 of 361 tests ran in CI. Gating `fly-deploy.yml` changes the production deploy path, so that is left for the owner.
+- **Scope:** `.github/workflows/tests.yml`. `test_client_mode.py` skips there (no `lailara_engagement`); `client-mode.yml` still covers it.
+
+### 2026-12-16: gitleaks `.env.example` finding left in place, not allowlisted
+- **Why:** It is a placeholder URL (user/host/password are template words). A `.gitleaksignore` entry for that line would also hide a real secret later pasted on the same line.
+
 ### 2026-12-03: Units and days must cover the same period
 - **Why:** A three-year total over one year of days made speeds about three times too high.
 - **Scope:** Every speed on the page, in client mode, and any future precomputed total.
