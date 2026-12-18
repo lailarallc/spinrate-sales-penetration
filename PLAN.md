@@ -130,12 +130,12 @@ story exists only in a historical range nobody will select.
 This is a data-generation gap and could not have been found from source review.
 Two ways to close it:
 
-- [ ] **Preferred:** extend deauthorizations into 2025 in the seed so a demo
-      tool actually demonstrates. Touches canonical figures -- change protocol
-      + canonical-figures impact check + Shawn's approval.
-- [ ] Or move `DEFAULT_FILTER_STATE` to a window that has movement. Cheaper,
-      but it makes the shipped default a historical period, which reads oddly
-      on a tool presented as current-state.
+- [ ] **Waiting on the data rebuild (owner, 2026-12-18):** U10 of the regen plan
+      writes deauthorizations from the launch lifecycle, and its checklist now
+      counts them by year (cinderhaven-data-realism DECISIONS#u10-deauth-2025).
+      Today's seed is not patched. Re-check this tab when the rebuild ships.
+- [x] Moving `DEFAULT_FILTER_STATE` to an older window: not done. It would make
+      the shipped default a historical period.
 
 Still open, unrelated to the above:
 
