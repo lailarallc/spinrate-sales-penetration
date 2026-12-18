@@ -26,7 +26,7 @@ A topline sales report treats every dollar the same; a category buyer does not. 
 
 ## Cinderhaven context
 
-Built on the Cinderhaven synthetic dataset: a ~$25M specialty food brand, 50 SKUs across 5 product lines and 6 contracted retailers. Data is synthetic; methodology and deliverables are real.
+Built on the Cinderhaven synthetic dataset: a specialty food brand at ~$25M wholesale a year, 50 SKUs across 5 product lines and 6 contracted retailers. Data is synthetic; methodology and deliverables are real.
 
 ## Data contract
 

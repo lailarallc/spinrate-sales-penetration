@@ -1,5 +1,16 @@
 # Handoff — Spinrate Sales Penetration
 
+## 2026-12-18 11:48
+
+**What changed:** The thin Migration tab waits for U10 of the data rebuild; the README says the ~$25M is wholesale, a year.
+
+**Why:** Owner rulings, 2026-12-18. Patching 2025 store drops into today's seed would move signed figures twice.
+
+**State:** Docs only. Needs-you items 2 and 3 of 2026-12-16 are closed. Item 1 (gate the deploy on tests) is still open.
+
+**Next:** Re-check the Migration tab when the rebuild ships.
+
+---
 ## 2026-12-16 (/improve batch)
 
 **Branch:** `claude/improve-2026-12-16`, worktree `C:\Users\mssha\projects\published\spinrate-sales-penetration-improve-2026-12-16`. Local commits only; not pushed, not merged, not deployed. Merging to main deploys to Fly, so it needs Shawn's "merge it".
