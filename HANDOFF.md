@@ -264,3 +264,15 @@ Ran `/ce:plan` (Deep tier). Produced 640-line plan with 8 units. Ran doc review 
 
 ### 2026-06-15 (session 1)
 Scaffolded repo. Confirmed Heavy tier. Ran `/clarify` and `/ce:brainstorm`. Requirements doc with 24 requirements.
+
+## 2026-12-20 10:43
+
+**What changed:** Fly deploys wait for the full test suite, and setup-flyctl is pinned to 1.6
+
+**Why:** A failing test could still reach the live app, and the deploy tool was an unpinned master (NEEDS-YOU #144).
+
+**State:** Workflow files only; no app code or figure changed. The suite runs on this PR and again before every deploy.
+
+**Next:** Nothing open from this change.
+
+---

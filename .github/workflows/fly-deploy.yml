@@ -6,8 +6,13 @@ on:
   workflow_dispatch:
 
 jobs:
+  # The deploy waits for the repo's own test workflow; a failure there stops it.
+  tests:
+    uses: ./.github/workflows/tests.yml
+
   deploy:
     name: Deploy
+    needs: tests
     runs-on: ubuntu-latest
     concurrency: deploy-group
     steps:
@@ -16,7 +21,7 @@ jobs:
       - name: Engagement guard
         run: python3 scripts/engagement_guard.py
 
-      - uses: superfly/flyctl-actions/setup-flyctl@master
+      - uses: superfly/flyctl-actions/setup-flyctl@ed8efb33836e8b2096c7fd3ba1c8afe303ebbff1 # 1.6
 
       - run: flyctl deploy --remote-only
         env:
