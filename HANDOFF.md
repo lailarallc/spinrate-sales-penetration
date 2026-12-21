@@ -276,3 +276,15 @@ Scaffolded repo. Confirmed Heavy tier. Ran `/clarify` and `/ce:brainstorm`. Requ
 **Next:** Nothing open from this change.
 
 ---
+
+## 2026-12-21 12:24
+
+**What changed:** pytest 8.4.2 to 9.0.3; `permissions: contents: read` in every workflow that lacked it.
+
+**Why:** OPEN-ITEMS #74 and #75. PYSEC-2026-1845; the workflows now say how little access their token needs.
+
+**State:** No app code or figure changed.
+
+**Next:** Nothing open from this change.
+
+---
