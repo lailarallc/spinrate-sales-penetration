@@ -16,7 +16,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-dev = ["pytest==8.4.2", "ruff==0.15.13"]
+dev = ["pytest==9.0.3", "ruff==0.15.13"]
 
 [tool.setuptools.packages.find]
 include = ["app*"]
