@@ -44,12 +44,7 @@ python wsgi.py                     # http://localhost:8050
 pytest                             # run the test suite
 ```
 
-Docker mirrors production:
-
-```
-docker build -t spinrate .
-docker run -p 8050:8050 --env-file .env spinrate
-```
+Fly.io builds the production image from `Dockerfile` on its own servers.
 
 ## Tech stack
 
