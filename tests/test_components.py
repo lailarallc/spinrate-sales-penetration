@@ -36,12 +36,12 @@ class TestHeroCard:
         assert "borderTop" not in card.style
 
     def test_accent_sets_top_border_color(self):
-        card = hero_card("42", "Act Now", accent="#b82d4a")
-        assert card.style["borderTop"] == "3px solid #b82d4a"
+        card = hero_card("42", "Act Now", accent="#b04468")
+        assert card.style["borderTop"] == "3px solid #b04468"
 
     def test_value_color_is_ink_regardless_of_accent(self):
         """The accent colors the border stripe, not the headline number --
         the value text stays a neutral ink color for legibility."""
-        card = hero_card("42", "Act Now", accent="#b82d4a")
+        card = hero_card("42", "Act Now", accent="#b04468")
         value_span = card.children[0]
         assert value_span.style["color"] == INK

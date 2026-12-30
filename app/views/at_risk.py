@@ -299,8 +299,8 @@ _COLUMN_DEFS = [
             params.data.at_risk_tier === 'act_now'
                 ? {background: '#fce8e7', color: '#7a0906', fontWeight: 'bold'}
                 : params.data.at_risk_tier === 'fix_or_rationalize'
-                    ? {background: '#fdeee0', color: '#7a3d10', fontWeight: 'bold'}
-                    : {background: '#b5e4d8', color: '#158f75', fontWeight: 'bold'}
+                    ? {background: '#e4f2fe', color: '#024671', fontWeight: 'bold'}
+                    : {background: '#c1d9cf', color: '#00775a', fontWeight: 'bold'}
         """},
     },
     {
@@ -322,9 +322,9 @@ _COLUMN_DEFS = [
         "width": 100,
         "cellStyle": {"function": """
             params.value === 'declining'
-                ? {color: '#b82d4a'}
+                ? {color: '#b04468'}
                 : params.value === 'rising'
-                    ? {color: '#158f75'}
+                    ? {color: '#00775a'}
                     : {}
         """},
         "headerTooltip": "Trend: trailing 8 quarters, independent of the date-range filter.",
