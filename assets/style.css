@@ -463,7 +463,7 @@ html, body {
     max-width: var(--ll-content-measure, 720px);
 }
 .hero-headline {
-    font-family: 'Playfair Display', Georgia, 'Times New Roman', serif;
+    font-family: 'Source Serif 4', Georgia, 'Times New Roman', serif;
     font-size: 44px;
     font-weight: 700;
     line-height: 1.15;
