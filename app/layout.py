@@ -415,7 +415,8 @@ def _fallback_narrative():
 
 SYNTHETIC_DATA_NOTICE = (
     "Synthetic data: built on Cinderhaven Provisions, an invented specialty food "
-    "brand, not a client. Every figure on this page is synthetic."
+    "brand, not a client. Every figure on this page is synthetic. Velocity "
+    "and distribution are counted from the scan data. Nothing here is estimated."
 )
 
 
